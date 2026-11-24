@@ -53,13 +53,27 @@ def choice_probabilities(logprobs: list[float]) -> np.ndarray:
 
     The softmax is computed with the usual max-subtraction for numerical
     stability, so the returned probabilities always sum to 1.
+
+    Non-finite logprobs are rejected instead of silently producing NaN
+    probabilities: a NaN logprob has no defined probability, and logprobs
+    whose exponentiated total is not positive and finite (for example
+    all -inf) define no distribution. A single -inf logprob among finite
+    values is legitimate and gives that choice probability 0.
     """
     if len(logprobs) == 0:
         raise ValueError("Cannot compute choice probabilities from an empty logprobs list.")
     logprobs_arr = np.asarray(logprobs, dtype=float)
+    if np.isnan(logprobs_arr).any():
+        raise ValueError("Cannot compute choice probabilities from logprobs containing NaN values.")
     shifted = logprobs_arr - logprobs_arr.max()
     exp = np.exp(shifted)
-    return exp / exp.sum()
+    total = exp.sum()
+    if not np.isfinite(total) or total <= 0.0:
+        raise ValueError(
+            "Cannot compute choice probabilities: the logprobs do not define a probability "
+            "distribution (their exponentiated total must be positive and finite)."
+        )
+    return exp / total
 
 
 def brier_score(probabilities: np.ndarray, gold_index: int) -> float:
@@ -129,6 +143,12 @@ class CalibrationMetrics(SampleLevelComputation):
                 f"for doc of task {doc.task_name}."
             )
         gold_index = gold_indices[0]
+
+        if isinstance(gold_index, bool) or not isinstance(gold_index, int) or not 0 <= gold_index < len(doc.choices):
+            raise ValueError(
+                f"Calibration metrics require a gold index in [0, {len(doc.choices)}), "
+                f"got {gold_index!r} for doc of task {doc.task_name}."
+            )
 
         if len(model_response.logprobs) != len(doc.choices):
             raise ValueError(

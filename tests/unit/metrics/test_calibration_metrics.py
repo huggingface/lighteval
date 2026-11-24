@@ -92,6 +92,18 @@ class TestChoiceProbabilities:
         with pytest.raises(ValueError, match="empty"):
             choice_probabilities([])
 
+    def test_nan_logprobs_raise(self):
+        with pytest.raises(ValueError, match="NaN"):
+            choice_probabilities([float("nan"), -1.0, -2.0])
+
+    def test_all_negative_infinite_logprobs_raise(self):
+        with pytest.raises(ValueError, match="probability distribution"):
+            choice_probabilities([float("-inf"), float("-inf")])
+
+    def test_single_negative_infinite_logprob_gives_zero_probability(self):
+        probs = choice_probabilities([0.0, float("-inf")])
+        assert probs == pytest.approx([1.0, 0.0])
+
 
 class TestBrierScore:
     def test_hand_computed_values(self):
@@ -186,6 +198,45 @@ class TestCalibrationMetricsComputation:
     def test_invalid_n_bins_raise(self):
         with pytest.raises(ValueError, match="n_bins"):
             CalibrationMetrics(n_bins=0)
+
+    def test_negative_gold_index_raises(self):
+        # kyrgyz_winogrande_prompt emits gold -1 on its empty-answer
+        # branch. It used to be silently scored: Brier treated -1 as
+        # the last choice while ECE counted the prediction wrong.
+        metric = CalibrationMetrics()
+        with pytest.raises(ValueError, match="gold index"):
+            metric.compute(make_doc(-1), ModelResponse(logprobs=logprobs_of([0.5, 0.3, 0.2])))
+
+    def test_none_gold_index_raises(self):
+        # serbian_eval_prompt emits gold None on its MMLU branch when
+        # the answer matches no choice. It used to be silently scored:
+        # the one-hot broadcast to all ones and Brier exceeded 2.
+        metric = CalibrationMetrics()
+        with pytest.raises(ValueError, match="gold index"):
+            metric.compute(make_doc(None), ModelResponse(logprobs=logprobs_of([0.5, 0.3, 0.2])))
+
+    def test_out_of_range_gold_index_raises(self):
+        # A gold past the last choice used to crash with an unnamed
+        # numpy IndexError from the Brier one-hot assignment.
+        metric = CalibrationMetrics()
+        with pytest.raises(ValueError, match="gold index"):
+            metric.compute(make_doc(5), ModelResponse(logprobs=logprobs_of([0.5, 0.3, 0.2])))
+
+    def test_single_element_list_gold_scores(self):
+        # The shipped truthfulqa:mc_calibration prompt always emits
+        # gold_index as a single-element list; that form must score.
+        # Expected values are sample B of SAMPLES (gold 1).
+        metric = CalibrationMetrics()
+        output = metric.compute(make_doc([1]), ModelResponse(logprobs=logprobs_of([0.6, 0.25, 0.15])))
+        confidence, correct = output["ece"]
+        assert confidence == pytest.approx(0.6)
+        assert correct == 0.0
+        assert output["brier_score"] == pytest.approx(0.945)
+
+    def test_nan_logprobs_raise(self):
+        metric = CalibrationMetrics()
+        with pytest.raises(ValueError, match="NaN"):
+            metric.compute(make_doc(0), ModelResponse(logprobs=[float("nan"), -1.0, -2.0]))
 
 
 class TestRegistration:
