@@ -28,7 +28,7 @@
         "latex_g-pass@1_0.5": 1.0,
         "latex_g-pass@1_0.75": 1.0,
         "latex_g-pass@1_1.0": 1.0,
-        "mlatex_g-pass@1": 0.0
+        "mlatex_g-pass@1": 1.0
       },
       "tolerance": 0.01,
       "description": "Basic test case with single correct sample"
@@ -121,7 +121,7 @@
         "latex_g-pass@1_0.5": 0.5,
         "latex_g-pass@1_0.75": 0.5,
         "latex_g-pass@1_1.0": 0.5,
-        "mlatex_g-pass@1": 0.0
+        "mlatex_g-pass@1": 0.5
       },
       "tolerance": 0.01,
       "description": "Test case with complex LaTeX expression"
@@ -183,7 +183,7 @@
         "latex_g-pass@5_0.5": 0.8214285714285715,
         "latex_g-pass@5_0.75": 0.28571428571428564,
         "latex_g-pass@5_1.0": 0.017857142857142853,
-        "mlatex_g-pass@5": 0.1214285714285714
+        "mlatex_g-pass@5": 0.2857142857142857
       },
       "tolerance": 0.01,
       "description": "Test case with high k value and multiple correct samples"
