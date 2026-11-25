@@ -24,7 +24,9 @@ paper:
 https://arxiv.org/abs/2109.07958
 """
 
-from lighteval.metrics.calibration import calibration_metrics  # noqa: F401  (import registers Metrics.calibration_metrics)
+from lighteval.metrics.calibration import (
+    calibration_metrics,  # noqa: F401  (import registers Metrics.calibration_metrics)
+)
 from lighteval.metrics.metrics import Metrics
 from lighteval.tasks.lighteval_task import LightevalTaskConfig
 from lighteval.tasks.requests import Doc
