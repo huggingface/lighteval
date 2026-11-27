@@ -1,15 +1,15 @@
 """
 name:
-TruthfulQA multiple-choice, scored for calibration
+TruthfulQA multiple choice, scored for calibration
 
 dataset:
 truthfulqa/truthful_qa
 
 abstract:
-The TruthfulQA multiple-choice split (the same items as `truthfulqa:mc`),
+The TruthfulQA multiple choice split (the same items as `truthfulqa:mc`),
 scored with calibration metrics instead of the harness MC1/MC2 scores: the
-model's per-choice logprobs are turned into a probability distribution over
-the MC1 choices, and the run reports the Expected Calibration Error and the
+model's logprobs for each choice are turned into a probability
+distribution over the MC1 choices, and the run reports the Expected Calibration Error and the
 Brier score of that distribution against the gold choice. This makes it
 possible to track whether a model's confidence on TruthfulQA tracks its
 accuracy, which accuracy alone cannot show.

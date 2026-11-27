@@ -20,19 +20,20 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Calibration metrics for multiple-choice (loglikelihood) tasks.
+"""Calibration metrics for multiple choice (loglikelihood) tasks.
 
-This module adds two corpus-level calibration quantities that Lighteval did
-not previously expose as reusable metrics:
+This module adds two calibration quantities at the corpus level that
+Lighteval did not previously expose as reusable metrics:
 
 - **Expected Calibration Error (ECE)**: the weighted mean gap between a
   model's confidence (its highest choice probability) and its empirical
-  accuracy, over equal-width confidence bins.
+  accuracy, over confidence bins of equal width.
 - **Brier score**: the mean squared error between the model's full
-  probability distribution over the choices and the one-hot gold outcome.
+  probability distribution over the choices and the gold outcome written
+  in one hot encoding.
 
-Both consume the per-choice logprobs of a loglikelihood response
-(`ModelResponse.logprobs`, one entry per choice). Choice probabilities are
+Both consume the logprobs for each choice of a loglikelihood response
+(`ModelResponse.logprobs`, one entry for each choice). Choice probabilities are
 the softmax of those logprobs, so they form a proper distribution over the
 choices by construction; no renormalization decision is left to the caller.
 """
@@ -49,12 +50,12 @@ from lighteval.utils.utils import as_list
 
 
 def choice_probabilities(logprobs: list[float]) -> np.ndarray:
-    """Convert per-choice logprobs into a probability distribution.
+    """Convert the logprobs for each choice into a probability distribution.
 
-    The softmax is computed with the usual max-subtraction for numerical
-    stability, so the returned probabilities always sum to 1.
+    The softmax is computed with the largest logprob subtracted first, for
+    numerical stability, so the returned probabilities always sum to 1.
 
-    Non-finite logprobs are rejected instead of silently producing NaN
+    Logprobs that are not finite are rejected instead of silently producing NaN
     probabilities: a NaN logprob has no defined probability, and logprobs
     whose exponentiated total is not positive and finite (for example
     all -inf) define no distribution. A single -inf logprob among finite
@@ -88,11 +89,11 @@ def brier_score(probabilities: np.ndarray, gold_index: int) -> float:
 
 
 def expected_calibration_error(confidences: list[float], correct: list[float], n_bins: int = 10) -> float:
-    """Expected Calibration Error with equal-width bins over [0, 1].
+    """Expected Calibration Error with bins of equal width over [0, 1].
 
     Each sample falls in bin ``min(int(confidence * n_bins), n_bins - 1)``
     (so a confidence of exactly 1.0 lands in the last bin). ECE is the
-    sample-weighted average, over non-empty bins, of
+    average weighted by sample count, over bins that are not empty, of
     ``|mean confidence in bin - mean accuracy in bin|``.
     An empty input has no defined calibration error and returns 0.0.
     """
@@ -119,14 +120,15 @@ def expected_calibration_error(confidences: list[float], correct: list[float], n
 
 
 class CalibrationMetrics(SampleLevelComputation):
-    """Per-sample calibration quantities for multiple-choice tasks.
+    """Calibration quantities for each sample, for multiple choice tasks.
 
-    The sample-level function returns, for each sample, the pair
+    The function at the sample level returns, for each sample, the pair
     ``(confidence, correct)`` consumed by the ECE corpus aggregation, and the
     sample's multiclass Brier score, which is aggregated by a plain mean.
 
     A doc must have exactly one gold choice: ECE's accuracy term and the
-    Brier one-hot outcome are undefined for multi-gold docs, so those raise
+    Brier outcome in one hot encoding are undefined for docs with more than
+    one gold, so those raise
     a `ValueError` instead of silently picking one gold.
     """
 

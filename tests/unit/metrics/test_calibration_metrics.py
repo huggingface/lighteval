@@ -47,7 +47,7 @@ def logprobs_of(probabilities: list[float]) -> list[float]:
     return [math.log(p) for p in probabilities]
 
 
-# A four-sample corpus over 3 choices, used by several tests.
+# A corpus of four samples over 3 choices, used by several tests.
 # (probabilities, gold_index)
 SAMPLES = [
     ([0.5, 0.3, 0.2], 0),  # pred 0, conf 0.5, correct
@@ -55,7 +55,7 @@ SAMPLES = [
     ([0.1, 0.7, 0.2], 1),  # pred 1, conf 0.7, correct
     ([0.34, 0.33, 0.33], 2),  # pred 0, conf 0.34, wrong
 ]
-# Hand-computed per-sample Brier scores, sum_c (p_c - y_c)^2:
+# Brier scores for each sample, computed by hand, sum_c (p_c - y_c)^2:
 # A: 0.5^2... (0.5-1)^2 + 0.3^2 + 0.2^2 = 0.25 + 0.09 + 0.04 = 0.38
 # B: 0.6^2 + (0.25-1)^2 + 0.15^2 = 0.36 + 0.5625 + 0.0225 = 0.945
 # C: 0.1^2 + (0.7-1)^2 + 0.2^2 = 0.01 + 0.09 + 0.04 = 0.14
@@ -200,7 +200,7 @@ class TestCalibrationMetricsComputation:
             CalibrationMetrics(n_bins=0)
 
     def test_negative_gold_index_raises(self):
-        # kyrgyz_winogrande_prompt emits gold -1 on its empty-answer
+        # kyrgyz_winogrande_prompt emits gold -1 on its empty answer
         # branch. It used to be silently scored: Brier treated -1 as
         # the last choice while ECE counted the prediction wrong.
         metric = CalibrationMetrics()
@@ -210,21 +210,21 @@ class TestCalibrationMetricsComputation:
     def test_none_gold_index_raises(self):
         # serbian_eval_prompt emits gold None on its MMLU branch when
         # the answer matches no choice. It used to be silently scored:
-        # the one-hot broadcast to all ones and Brier exceeded 2.
+        # the vector in one hot encoding broadcast to all ones and Brier exceeded 2.
         metric = CalibrationMetrics()
         with pytest.raises(ValueError, match="gold index"):
             metric.compute(make_doc(None), ModelResponse(logprobs=logprobs_of([0.5, 0.3, 0.2])))
 
     def test_out_of_range_gold_index_raises(self):
         # A gold past the last choice used to crash with an unnamed
-        # numpy IndexError from the Brier one-hot assignment.
+        # numpy IndexError from the Brier assignment in one hot encoding.
         metric = CalibrationMetrics()
         with pytest.raises(ValueError, match="gold index"):
             metric.compute(make_doc(5), ModelResponse(logprobs=logprobs_of([0.5, 0.3, 0.2])))
 
     def test_single_element_list_gold_scores(self):
         # The shipped truthfulqa:mc_calibration prompt always emits
-        # gold_index as a single-element list; that form must score.
+        # gold_index as a list with a single element; that form must score.
         # Expected values are sample B of SAMPLES (gold 1).
         metric = CalibrationMetrics()
         output = metric.compute(make_doc([1]), ModelResponse(logprobs=logprobs_of([0.6, 0.25, 0.15])))
