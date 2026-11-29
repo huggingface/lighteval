@@ -36,6 +36,7 @@ from lighteval.tasks.prompt_manager import PromptManager
 from lighteval.tasks.requests import Doc, SamplingMethod
 from lighteval.utils.cache_management import SampleCache, cached
 from lighteval.utils.imports import is_package_available, requires
+from lighteval.utils.litellm_cache import disk_cache_type
 
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ if is_package_available("litellm"):
     logging.getLogger("LiteLLM").setLevel(logging.WARNING)
     logging.getLogger("LiteLLM").handlers.clear()
 
-    litellm.cache = Cache(type=LiteLLMCacheType.DISK)
+    litellm.cache = Cache(type=disk_cache_type(LiteLLMCacheType))
 else:
     from unittest.mock import Mock
 
