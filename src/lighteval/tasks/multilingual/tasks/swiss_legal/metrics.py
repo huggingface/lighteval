@@ -84,7 +84,7 @@ def _load_gemba():
 
 def process_judge_response_freeform_gpt(response: str) -> float:
     try:
-        search = re.search(r"\[\[(\d.\d)\]\]", response)
+        search = re.search(r"\[\[(\d(?:\.\d+)?)\]\]", response)
         return float(search.group(1)) if search else 0.0
     except Exception as err:
         logger.warning("Error parsing judge response: %s", err)
