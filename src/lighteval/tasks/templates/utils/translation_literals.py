@@ -23,7 +23,7 @@
 from dataclasses import dataclass, field
 from string import ascii_uppercase
 
-from lighteval.utils.language import Language
+from lighteval.utils.language import Language, LanguageTag
 
 
 # TODO(hynky1999): The typing still is not great, it should be able to infer that you can't access the
@@ -1426,3 +1426,19 @@ TRANSLATION_LITERALS: dict[Language, TranslationLiterals] = {
     Language.YUE_CHINESE: TranslationLiterals(language=Language.YUE_CHINESE),
     Language.ZULU: TranslationLiterals(language=Language.ZULU),
 }
+
+
+# Optional overrides for a (language, script) pair. Unlisted scripts fall back
+# to the base-language entry in TRANSLATION_LITERALS.
+TRANSLATION_LITERALS_BY_SCRIPT: dict[tuple[Language, str], TranslationLiterals] = {}
+
+
+def translation_literals_for(lang: Language | LanguageTag) -> TranslationLiterals:
+    """Return literals for ``lang``, falling back to the base language."""
+    if isinstance(lang, LanguageTag):
+        if lang.script is not None:
+            override = TRANSLATION_LITERALS_BY_SCRIPT.get((lang.language, lang.script))
+            if override is not None:
+                return override
+        return TRANSLATION_LITERALS[lang.language]
+    return TRANSLATION_LITERALS[lang]

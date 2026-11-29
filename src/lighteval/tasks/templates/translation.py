@@ -29,8 +29,8 @@ from lighteval.tasks.templates.continuation import get_continuation_prompt_funct
 from lighteval.tasks.templates.multichoice import create_adapter_from_dict
 from lighteval.tasks.templates.utils.formatting_utils import capitalize, fix_ending_punct
 from lighteval.tasks.templates.utils.formulation import Formulation, MCFFormulation
-from lighteval.tasks.templates.utils.translation_literals import TRANSLATION_LITERALS
-from lighteval.utils.language import Language
+from lighteval.tasks.templates.utils.translation_literals import translation_literals_for
+from lighteval.utils.language import Language, LanguageTag
 from lighteval.utils.utils import as_list
 
 
@@ -72,9 +72,18 @@ class TranslationAdapter(TypedDict):
     instruction: NotRequired[str]
 
 
+def _prompt_language_label(lang: Language | LanguageTag) -> str:
+    """BCP-47 language label, with script when ``lang`` carries one."""
+    language = lang.language if isinstance(lang, LanguageTag) else lang
+    label = standardize_tag(language.value).upper()
+    if isinstance(lang, LanguageTag) and lang.script:
+        return f"{label}_{lang.script.upper()}"
+    return label
+
+
 def get_translation_prompt_function(
-    source_language: Language,
-    target_language: Language,
+    source_language: Language | LanguageTag,
+    target_language: Language | LanguageTag,
     adapter: Callable[[dict], TranslationInput | None] | TranslationAdapter,
     formulation: Formulation = MCFFormulation(),
 ):
@@ -100,8 +109,9 @@ def get_translation_prompt_function(
     Answer: | A/B
 
     Args:
-        source_language (Language): The source language for translation.
-        target_language (Language): The target language for translation.
+        source_language (Language | LanguageTag): The source language for translation.
+            Pass a LanguageTag when the script matters (e.g. FLORES-200 zho_Hant).
+        target_language (Language | LanguageTag): The target language for translation.
         adapter (Callable[[dict], TranslationInput] | TranslationAdapter): Either a function that takes a dataset row and returns a TranslationInput, or a dictionary with keys corresponding to the field names in the dataset row.
             Note: Both TranslationAdapter and TranslationInput are TypeDicts, this means that the caller provides dictionary and doesn't initialize any class!
         formulation (Formulation, optional): The formulation to use for the task. Defaults to MCFFormulation().
@@ -116,11 +126,11 @@ def get_translation_prompt_function(
         formulation,
         fix_formatting=False,
     )
-    source_translation_literals = TRANSLATION_LITERALS[source_language]
-    target_translation_literals = TRANSLATION_LITERALS[target_language]
+    source_translation_literals = translation_literals_for(source_language)
+    target_translation_literals = translation_literals_for(target_language)
 
-    source_label_string = standardize_tag(source_language.value).upper()
-    target_label_string = standardize_tag(target_language.value).upper()
+    source_label_string = _prompt_language_label(source_language)
+    target_label_string = _prompt_language_label(target_language)
 
     def translation_prompt(
         line: dict,
