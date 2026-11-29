@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from dataclasses import dataclass
 from enum import Enum
 
 
@@ -262,6 +263,54 @@ def manage_duplicate_language_codes(langcode):
     if langcode == "swh":  # Swahili
         langcode = "swa"
     return langcode
+
+
+def _is_iso_15924_script(value: str) -> bool:
+    # ISO 15924 codes are four letters, typically written as Latn, Hans, ...
+    return len(value) == 4 and value.isalpha() and value[0].isupper()
+
+
+def _split_language_and_script(code: str) -> tuple[str, str | None]:
+    if "_" not in code:
+        return code, None
+    language_code, maybe_script = code.rsplit("_", 1)
+    if language_code and _is_iso_15924_script(maybe_script):
+        return language_code, maybe_script
+    return code, None
+
+
+@dataclass(frozen=True)
+class LanguageTag:
+    """ISO-639-3 language plus an optional ISO 15924 script.
+
+    ``Language`` stays one code per language, so existing ``Language.value``
+    lookups are unchanged. Use this when a dataset distinguishes scripts of
+    the same language, for example FLORES-200 ``zho_Hans`` vs ``zho_Hant``.
+    """
+
+    language: Language
+    script: str | None = None
+
+    @property
+    def value(self) -> str:
+        """ISO-639-3 code, same as ``Language.value``."""
+        return self.language.value
+
+    @property
+    def tag(self) -> str:
+        """Language code, with script when one is set (``zho_Hant``)."""
+        if self.script:
+            return f"{self.language.value}_{self.script}"
+        return self.language.value
+
+    @classmethod
+    def from_code(cls, code: str) -> "LanguageTag":
+        """Parse an ISO-639-3 code or a FLORES-style ``lang_Script`` tag."""
+        if not code:
+            raise ValueError("language code must be a non-empty string")
+        language_code, script = _split_language_and_script(code.replace("-", "_"))
+        language_code = manage_duplicate_language_codes(language_code)
+        return cls(language=Language(language_code), script=script)
 
 
 iso_639_3_ind_to_iso_639_3_macro = {

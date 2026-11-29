@@ -28,11 +28,11 @@ from lighteval.tasks.templates.translation import get_translation_prompt_functio
 from lighteval.tasks.templates.utils.formulation import (
     CFFormulation,
 )
-from lighteval.utils.language import Language, manage_duplicate_language_codes
+from lighteval.utils.language import LanguageTag
 
 
 flores_200_languages = [
-    # "ace_Arab",
+    "ace_Arab",
     "ace_Latn",
     "acm_Arab",
     "acq_Arab",
@@ -43,7 +43,7 @@ flores_200_languages = [
     "amh_Ethi",
     "apc_Arab",
     "arb_Arab",
-    # "arb_Latn",
+    "arb_Latn",
     "ars_Arab",
     "ary_Arab",
     "arz_Arab",
@@ -60,7 +60,7 @@ flores_200_languages = [
     "bem_Latn",
     "ben_Beng",
     "bho_Deva",
-    # "bjn_Arab",
+    "bjn_Arab",
     "bjn_Latn",
     "bod_Tibt",
     "bos_Latn",
@@ -115,10 +115,10 @@ flores_200_languages = [
     "kac_Latn",
     "kam_Latn",
     "kan_Knda",
-    # "kas_Arab",
+    "kas_Arab",
     "kas_Deva",
     "kat_Geor",
-    # "knc_Arab",
+    "knc_Arab",
     "knc_Latn",
     "kaz_Cyrl",
     "kbp_Latn",
@@ -148,7 +148,7 @@ flores_200_languages = [
     "mai_Deva",
     "mal_Mlym",
     "mar_Deva",
-    # "min_Arab",
+    "min_Arab",
     "min_Latn",
     "mkd_Cyrl",
     "plt_Latn",
@@ -233,7 +233,7 @@ flores_200_languages = [
     "yor_Latn",
     "yue_Hant",
     "zho_Hans",
-    # "zho_Hant",
+    "zho_Hant",
     "zsm_Latn",
     "zul_Latn",
 ]
@@ -250,8 +250,8 @@ TASKS_TABLE = [
     LightevalTaskConfig(
         name=f"flores200:{lang1}-{lang2}",
         prompt_function=get_translation_prompt_function(
-            source_language=Language(manage_duplicate_language_codes(lang1.split("_")[0])),
-            target_language=Language(manage_duplicate_language_codes(lang2.split("_")[0])),
+            source_language=LanguageTag.from_code(lang1),
+            target_language=LanguageTag.from_code(lang2),
             adapter=flores_adapter(lang1, lang2),
             formulation=CFFormulation(),
         ),
@@ -264,7 +264,7 @@ TASKS_TABLE = [
         generation_size=300,
         metrics=[Metrics.chrf_plus, Metrics.bleu, Metrics.bleu_1, Metrics.bleu_4],
         stop_sequence=["\n"],
-        version=0,
+        version=1,
     )
     for (lang1, lang2) in permutations(flores_200_languages, 2)
 ]
