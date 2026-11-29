@@ -31,6 +31,9 @@ from lighteval.tasks.multilingual.tasks.swiss_legal.metrics import process_judge
         ("The correctness score: [[1]]", 1.0),
         ("The correctness score: [[0]]", 0.0),
         ("The correctness score: [[1.0]]", 1.0),
+        # Out-of-range verdicts are clamped to the codebook's [0, 1] scale.
+        ("The correctness score: [[2]]", 1.0),
+        ("The correctness score: [[1.2]]", 1.0),
         ("The correctness score: [[1x2]]", 0.0),
     ],
 )

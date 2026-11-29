@@ -85,7 +85,12 @@ def _load_gemba():
 def process_judge_response_freeform_gpt(response: str) -> float:
     try:
         search = re.search(r"\[\[(\d(?:\.\d+)?)\]\]", response)
-        return float(search.group(1)) if search else 0.0
+        if not search:
+            return 0.0
+        # Both judges that use this parser ask for a score in [0, 1]. A judge
+        # that emits a larger number (e.g. [[2]] for a perfect answer) must not
+        # push the reported metric outside that range — clamp to the codebook.
+        return min(max(float(search.group(1)), 0.0), 1.0)
     except Exception as err:
         logger.warning("Error parsing judge response: %s", err)
         return 0.0
