@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import statistics
+from decimal import Decimal
 from typing import Callable, Literal, Optional
 
 import nltk
@@ -84,8 +85,18 @@ def _load_gemba():
 
 def process_judge_response_freeform_gpt(response: str) -> float:
     try:
-        search = re.search(r"\[\[(\d.\d)\]\]", response)
-        return float(search.group(1)) if search else 0.0
+        search = re.search(r"\[\[(\d+(?:\.\d+)?)\]\]", response)
+        if not search:
+            search = re.search(r"\[\[(.*?)\]\]", response, re.DOTALL)
+        if not search:
+            return 0.0
+        verdict = search.group(1)
+        if re.fullmatch(r"\d+(?:\.\d+)?", verdict):
+            score = Decimal(verdict)
+            if 0 <= score <= 1:
+                return float(score)
+        logger.warning("Invalid judge verdict: %s", search.group(0))
+        return 0.0
     except Exception as err:
         logger.warning("Error parsing judge response: %s", err)
         return 0.0

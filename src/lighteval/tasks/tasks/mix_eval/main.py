@@ -27,6 +27,7 @@ true
 
 import logging
 import re
+from decimal import Decimal
 from string import ascii_uppercase
 
 import numpy as np
@@ -116,8 +117,18 @@ def process_judge_response_multichoice_gpt(x):
 
 def process_judge_response_freeform_gpt(x):
     try:
-        search = re.search(r"\[\[(\d.\d)\]\]", x)
-        return float(search.group(1)) if search else 0
+        search = re.search(r"\[\[(\d+(?:\.\d+)?)\]\]", x)
+        if not search:
+            search = re.search(r"\[\[(.*?)\]\]", x, re.DOTALL)
+        if not search:
+            return 0
+        verdict = search.group(1)
+        if re.fullmatch(r"\d+(?:\.\d+)?", verdict):
+            score = Decimal(verdict)
+            if 0 <= score <= 1:
+                return float(score)
+        logger.warning("Invalid judge verdict: %s", search.group(0))
+        return 0
     except Exception as e:
         logger.warning(f"Error processing judge response for freeform GPT: {e}")
         return 0
