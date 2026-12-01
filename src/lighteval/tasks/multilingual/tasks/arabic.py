@@ -17,6 +17,7 @@ knowledge, multilingual, multiple-choice
 paper:
 """
 
+import logging
 import random
 import re
 from string import ascii_uppercase
@@ -28,6 +29,9 @@ from lighteval.metrics.utils.llm_as_judge import JudgeLM
 from lighteval.metrics.utils.metric_utils import Metric
 from lighteval.tasks.lighteval_task import LightevalTaskConfig
 from lighteval.tasks.requests import Doc, SamplingMethod
+
+
+logger = logging.getLogger(__name__)
 
 
 # fmt: off
@@ -966,12 +970,36 @@ def process_judge_response(response) -> float:
     else:
         response_content = response  # If it's not a list, use it directly
 
-    try:
-        # Extract the score from the response content
-        score = float(next(num for num in response_content.split() if num.replace(".", "", 1).isdigit()))
-        return min(max(score / 10.0, 0.0), 1.0)
-    except (StopIteration, ValueError):
+    score = _read_judge_score(response_content)
+    if score is None:
+        logger.warning(f"No 0-10 score found in the judge's reply, scored as 0: {response_content!r}")
         return 0.0
+    return min(max(score / 10.0, 0.0), 1.0)
+
+
+# \d also matches Arabic-Indic digits, which float() reads.
+_NUMBER = r"\d+(?:\.\d+)?"
+_LEADING_SCORE = re.compile(rf"^[\s*_`\"'(\[:]*({_NUMBER})(?!\.?\d)")
+_SCORE_OUT_OF_TEN = re.compile(rf"(?<!\d)(?<!\d\.)({_NUMBER})\s*(?:/|من)\s*(?:10|١٠)(?!\.?\d)")
+_ANY_NUMBER = re.compile(rf"(?<!\d)(?<!\d\.){_NUMBER}(?!\.?\d)")
+
+
+def _read_judge_score(text: str) -> float | None:
+    """Read the judge's 0-10 score, or ``None`` when the reply doesn't give one.
+
+    The prompt asks for a number only, so a reply that starts with a number is read as that
+    number ("8", "**8**", "8/10"). Otherwise a score written out of ten ("8/10", "8 من 10")
+    is read, and otherwise the reply's only number. A reply with several numbers and none of
+    these, such as one that repeats the scale, gives no score rather than its first number.
+    """
+    for pattern in (_LEADING_SCORE, _SCORE_OUT_OF_TEN):
+        match = pattern.search(text)
+        if match:
+            return float(match.group(1))
+    numbers = {float(number) for number in _ANY_NUMBER.findall(text)}
+    if len(numbers) == 1:
+        return numbers.pop()
+    return None
 
 
 judge = JudgeLM(

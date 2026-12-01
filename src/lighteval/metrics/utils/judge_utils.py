@@ -20,6 +20,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 import logging
+import re
 
 
 logger = logging.getLogger(__name__)
@@ -115,12 +116,34 @@ Just return the letters "A", "B", or "C", with no text around it.
     return [{"role": "user", "content": content}]
 
 
+_SIMPLEQA_LETTER = re.compile(r"""^[\s*_`"'(\[]*([ABC])(?![A-Za-z0-9])""")
+_SIMPLEQA_WORD = re.compile(r"^[\s*_`\"'(\[]*(NOT[ _]ATTEMPTED|INCORRECT|CORRECT)\b", re.IGNORECASE)
+_SIMPLEQA_WORD_TO_LETTER = {"CORRECT": "A", "INCORRECT": "B", "NOT_ATTEMPTED": "C", "NOT ATTEMPTED": "C"}
+
+
+def _read_simpleqa_grade(response: str) -> str | None:
+    """Read the grade letter the judge led its reply with, or ``None``.
+
+    The template asks for a bare "A", "B" or "C". A judge that adds a full stop, a newline,
+    markdown or the grade's name ("A: CORRECT") still gave a grade, so the leading letter, or
+    the leading grade name, is read. Nothing later in the reply is.
+    """
+    match = _SIMPLEQA_LETTER.match(response)
+    if match:
+        return match.group(1)
+    match = _SIMPLEQA_WORD.match(response)
+    if match:
+        return _SIMPLEQA_WORD_TO_LETTER[match.group(1).upper()]
+    return None
+
+
 def process_judge_response_simpleqa(response: str) -> float:
-    if response == "A":
+    grade = _read_simpleqa_grade(response)
+    if grade == "A":
         return 1.0
-    elif response == "B":
+    elif grade == "B":
         return 0.0
-    elif response == "C":
+    elif grade == "C":
         return 0.0
     else:
         logger.warning(f"Unknown response from judge: {response}")
