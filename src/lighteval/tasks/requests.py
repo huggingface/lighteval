@@ -192,6 +192,9 @@ class Doc:
     instruction: str | None = None  # task prompt to use, if any
     images: list["Image"] | None = None  # for multimodal benchmarks
     specific: dict | None = None  # Information which is specific to the current eval
+    # Docs sharing a cluster (e.g. questions on one passage) are not independent samples;
+    # when set, the stderr of mean-aggregated metrics is computed over clusters.
+    cluster_id: str | None = None
 
     # Uncoditioned query is used for PMI normalization, that's
     # log P(choice | Query) - log P(choice | Unconditioned Query)

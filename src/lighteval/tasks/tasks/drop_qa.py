@@ -63,6 +63,8 @@ def drop_prompt(line, task_name: str = None):
         choices=[f"{' ' if is_few_shots else ''}{', '.join(a)}" for a in answers],
         gold_index=list(range(len(answers))),
         specific={"golds_no_preprocessing": [list(a) for a in answers]},
+        # several questions share each passage, so the stderr is clustered by passage
+        cluster_id=line["passage"],
     )
 
 
