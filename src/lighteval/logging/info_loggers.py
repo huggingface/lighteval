@@ -21,6 +21,7 @@
 # SOFTWARE.
 
 import collections
+import functools
 import logging
 import os
 import time
@@ -29,7 +30,7 @@ from dataclasses import asdict, dataclass, field
 import git
 import xxhash
 
-from lighteval.metrics.utils.stderr import get_stderr_function
+from lighteval.metrics.utils.stderr import clustered_mean_stderr, get_stderr_function, mean_stderr
 from lighteval.models.abstract_model import ModelConfig
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
@@ -322,10 +323,16 @@ class MetricsLogger:
     metric_aggregated: dict[str, dict[str, float]] = field(
         default_factory=lambda: collections.defaultdict(lambda: collections.defaultdict(float))
     )
+    # Cluster label of each value in metrics_values, for docs that set `cluster_id`.
+    metrics_clusters: dict[str, dict[str, list]] = field(
+        default_factory=lambda: collections.defaultdict(lambda: collections.defaultdict(list))
+    )
 
-    def log(self, task_name: str, metrics: dict) -> None:
+    def log(self, task_name: str, metrics: dict, cluster_id: str | None = None) -> None:
         for metric_name, metric_value in metrics.items():
             self.metrics_values[task_name][metric_name].append(metric_value)
+            if cluster_id is not None:
+                self.metrics_clusters[task_name][metric_name].append(cluster_id)
 
     def aggregate(self, task_dict: dict[str, LightevalTask], bootstrap_iters: int = 1000):  # noqa: C901
         """Aggregate the metrics for each task and then for all tasks.
@@ -363,6 +370,10 @@ class MetricsLogger:
                     )
                 else:
                     stderr = get_stderr_function(aggregation=aggregation, number_experiments=bootstrap_iters)
+                    clusters = self.metrics_clusters.get(task_name, {}).get(metric_name)
+                    if stderr is mean_stderr and clusters:
+                        # Docs sharing a cluster (e.g. a passage) are not independent samples.
+                        stderr = functools.partial(clustered_mean_stderr, clusters=clusters)
                 if stderr is not None and len(metric_values) > 1:
                     try:
                         self.metric_aggregated[task_name][f"{metric_name}_stderr"] = stderr(metric_values)

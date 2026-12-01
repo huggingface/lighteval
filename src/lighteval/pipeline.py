@@ -395,7 +395,7 @@ class Pipeline:
                 )
 
                 for output, doc, response in zip(outputs, docs, responses):
-                    self.evaluation_tracker.metrics_logger.log(task_name, output)
+                    self.evaluation_tracker.metrics_logger.log(task_name, output, cluster_id=doc.cluster_id)
                     self.evaluation_tracker.details_logger.log(task_name, doc, response, output)
 
     def _load_responses_from_details(self):
