@@ -23,10 +23,12 @@
 import tempfile
 import unittest
 from dataclasses import asdict
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 import torch
+from datasets import Dataset
 
 from lighteval.models.abstract_model import LightevalModel
 from lighteval.models.model_output import ModelResponse
@@ -389,3 +391,42 @@ class TestCaching(unittest.TestCase):
                     ("greedy_until", SamplingMethod.GENERATIVE),
                 ],
             )
+
+
+def test_interrupted_cache_update_preserves_published_samples(tmp_path, monkeypatch):
+    from lighteval.models.dummy.dummy_model import DummyModelConfig
+
+    config = DummyModelConfig(cache_dir=str(tmp_path))
+    cache = SampleCache(config)
+    sampling_method = SamplingMethod.GENERATIVE
+    task_id = cache.get_task_id("cache_test", sampling_method)
+    first, second = [
+        Doc(id=str(i), task_name="cache_test", query=str(i), choices=["answer"], gold_index=0) for i in range(2)
+    ]
+    first_response = ModelResponse(text=["first response"])
+    second_response = ModelResponse(text=["second response"])
+    cache.cache_samples([first], [first_response], [task_id], sampling_method)
+    cache_file = cache.get_cache_path(task_id)
+    published = cache_file.read_bytes()
+
+    def fail_during_write(self, path, *args, **kwargs):
+        Path(path).write_bytes(b"PAR1")
+        raise OSError("could not finish writing parquet")
+
+    with monkeypatch.context() as m:
+        m.setattr(Dataset, "to_parquet", fail_during_write)
+        with pytest.raises(OSError, match="could not finish writing parquet"):
+            cache.cache_samples([second], [second_response], [task_id], sampling_method)
+
+    assert cache_file.read_bytes() == published
+    assert list(cache_file.parent.iterdir()) == [cache_file]
+
+    restarted_cache = SampleCache(config)
+    assert restarted_cache.get_samples_to_process_and_cache([first, second], sampling_method) == ([second], {task_id})
+    assert restarted_cache.get_samples_from_cache([first], {task_id}, sampling_method) == [first_response]
+
+    restarted_cache.cache_samples([second], [second_response], [task_id], sampling_method)
+    assert restarted_cache.get_samples_from_cache([first, second], {task_id}, sampling_method) == [
+        first_response,
+        second_response,
+    ]

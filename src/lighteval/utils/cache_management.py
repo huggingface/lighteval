@@ -27,6 +27,7 @@ import logging
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable, List, Set, Tuple, Union
 
 import pandas as pd
@@ -323,9 +324,6 @@ class SampleCache:
 
         # Concatenate it with existing data and save to file
         for task_id, task_data in processed_data.items():
-            if task_id not in self.existing_indices.keys():
-                self.existing_indices[task_id] = {}
-
             cache_file = self.get_cache_path(task_id)
 
             # Load existing data if present
@@ -353,7 +351,13 @@ class SampleCache:
 
             # Save updated dataset
             dataset = Dataset.from_list(all_samples)
-            dataset.to_parquet(str(cache_file))
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            # Publish only after serialization closes the file. Keep the staging
+            # path on the same filesystem and out of the Parquet cache scan.
+            with TemporaryDirectory(dir=cache_file.parent) as temp_dir:
+                staged_file = Path(temp_dir) / "cache.tmp"
+                dataset.to_parquet(str(staged_file))
+                staged_file.replace(cache_file)
 
             logger.info(f"Cached {len(all_samples)} samples of {str(task_id)} at {str(cache_file)}.")
 
