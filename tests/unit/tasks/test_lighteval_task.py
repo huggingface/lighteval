@@ -21,6 +21,8 @@
 # SOFTWARE.
 
 
+import pytest
+
 from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
 from lighteval.tasks.requests import Doc
 
@@ -63,6 +65,36 @@ def test_dataset_filter():
     filtered_docs = task.eval_docs()
     assert len(filtered_docs) == 1
     assert filtered_docs[0].query == "hi"
+
+
+@pytest.mark.parametrize("batched", [False, True], ids=["row", "batch"])
+def test_hf_filter_with_local_data(tmp_path, batched):
+    data_file = tmp_path / "examples.jsonl"
+    data_file.write_text(
+        '{"text": "keep 1", "language": "en"}\n'
+        '{"text": "drop", "language": "fr"}\n'
+        '{"text": "keep 2", "language": "en"}\n'
+    )
+
+    def filter_row(row):
+        return row["language"] == "en"
+
+    def filter_batch(batch):
+        return [language == "en" for language in batch["language"]]
+
+    config = LightevalTaskConfig(
+        name="test_filter",
+        prompt_function=dummy_prompt_function,
+        hf_repo="json",
+        hf_subset="default",
+        metrics=[],
+        evaluation_splits=["train"],
+        hf_data_files=str(data_file),
+        hf_filter=filter_batch if batched else filter_row,
+        **({"hf_filter_batched": True} if batched else {}),
+    )
+
+    assert [doc.query for doc in LightevalTask(config).eval_docs()] == ["keep 1", "keep 2"]
 
 
 def test_hf_data_files(tmp_path):

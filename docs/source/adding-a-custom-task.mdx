@@ -121,6 +121,18 @@ class CustomSubsetTask(LightevalTaskConfig):
 SUBSET_TASKS = [CustomSubsetTask(name=f"task:{subset}", hf_subset=subset) for subset in SAMPLE_SUBSETS]
 ```
 
+#### Filter dataset rows in batches
+
+By default, `hf_filter` receives one row and returns a Boolean. Set
+`hf_filter_batched=True` to receive a dictionary of columns and return one
+Boolean per row. For example, pass these arguments to `LightevalTaskConfig`
+to keep rows whose `language` column is `"en"`.
+
+```python
+hf_filter=lambda batch: [language == "en" for language in batch["language"]],
+hf_filter_batched=True,
+```
+
 ### Step 5: Add Tasks to the Table
 
 Then you need to add your task to the `TASKS_TABLE` list.
