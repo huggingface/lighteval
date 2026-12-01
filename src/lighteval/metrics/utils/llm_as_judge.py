@@ -276,7 +276,7 @@ class JudgeLM:
         return scores, prompts, responses
 
     def evaluate_answer(self, question: str, answer: str, options: list[str] | None = None, gold: str | None = None):
-        """Evaluates an answer using either Transformers or OpenAI API.
+        """Evaluates one answer using the configured judge backend.
 
         Args:
             question (str): The prompt asked to the evaluated model.
@@ -285,20 +285,22 @@ class JudgeLM:
             gold (str | None): Optional reference answer.
 
         Returns:
-            A tuple containing the score, prompts, and judgment.
+            A tuple containing the score, prompt, and judgment.
         """
         # lazy loading of the pipeline
         judge_function = self.__lazy_load_client()
         prompt = self.template(question=question, options=options, answer=answer, gold=gold)
-        response = judge_function(prompt)
+        (response,) = judge_function([prompt])
         score = self.process_judge_response(response)
 
         return score, prompt, response
 
-    def __call_transformers(self, prompt):
-        response = self.pipe(prompt)[0]["generated_text"]
-        response = response[-1]["content"]
-        return response
+    def __call_transformers(self, prompts):
+        responses = []
+        for prompt in prompts:
+            conversation = self.pipe(prompt)[0]["generated_text"]
+            responses.append(conversation[-1]["content"])
+        return responses
 
     def __call_vllm(self, prompt):
         tokenized = [self.tokenizer.apply_chat_template(p) for p in prompt]
