@@ -67,8 +67,10 @@ class LightevalTaskConfig:
     Dataset Configuration:
         hf_revision (str | None, optional): Specific dataset revision to use.
             Defaults to None (latest).
-        hf_filter (Callable[[dict], bool] | None, optional): Filter function to
+        hf_filter (Callable[[dict], bool | Sequence[bool]] | None, optional): Filter function to
             apply to dataset items. Defaults to None.
+        hf_filter_batched (bool, optional): Pass batches of rows to `hf_filter` as a dictionary of
+            columns. The filter must return one Boolean per row. Defaults to False.
         hf_avail_splits (ListLike[str], optional): Available dataset splits.
             Defaults to ["train", "validation", "test"].
 
@@ -126,7 +128,8 @@ class LightevalTaskConfig:
 
     # Additional hf dataset config
     hf_revision: str | None = None
-    hf_filter: Callable[[dict], bool] | None = None
+    hf_filter: Callable[[dict], bool | Sequence[bool]] | None = None
+    hf_filter_batched: bool = field(default=False, kw_only=True)
     hf_avail_splits: ListLike[str] = field(default_factory=lambda: ["train", "validation", "test"])
 
     # Splits
@@ -165,6 +168,9 @@ class LightevalTaskConfig:
 
         # These keys change through time
         to_ignore = ["original_num_docs", "effective_num_docs"]
+        # Keep existing cache keys for tasks that still filter row by row.
+        if not self.hf_filter_batched:
+            to_ignore.append("hf_filter_batched")
 
         values = []
 
@@ -462,7 +468,7 @@ class LightevalTask:
         )
 
         if task.dataset_filter is not None:
-            dataset = dataset.filter(task.dataset_filter)
+            dataset = dataset.filter(task.dataset_filter, batched=task.config.hf_filter_batched)
 
         # It returns DatasetDict because we don't specify a split
         return dataset  # type: ignore
