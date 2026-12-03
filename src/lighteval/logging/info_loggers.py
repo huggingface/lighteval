@@ -177,6 +177,9 @@ class DetailsLogger:
             non_truncated (int): Total number of samples which did not need prompt truncation to fit the model context size for the current task.
             padded (int): Total umber of samples which needed padding during the batching step for the current task.
             non_padded (int): Total number of samples which did not need padding during the batching step for the current task.
+            empty_generations (int): Number of generations that were empty once post-processed for the current task.
+            max_tokens_stops (int): Number of generations the backend reports as stopped at the token limit for the current task.
+            unfinished_reasoning (int): Number of generations that ended inside an unclosed reasoning block for the current task.
         """
 
         hashes: dict = field(default_factory=dict)
@@ -184,6 +187,9 @@ class DetailsLogger:
         non_truncated: int = 0
         padded: int = 0
         non_padded: int = 0
+        empty_generations: int = 0
+        max_tokens_stops: int = 0
+        unfinished_reasoning: int = 0
 
     @dataclass
     class CompiledDetailOverAllTasks:
@@ -197,6 +203,9 @@ class DetailsLogger:
             non_truncated (int): Total number of samples which did not need prompt truncation to fit the model context size across all tasks
             padded (int): Number of samples which needed padding during the batching step across all tasks.
             non_padded (int): Number of samples which did not need padding during the batching step across all tasks.
+            empty_generations (int): Number of generations that were empty once post-processed across all tasks.
+            max_tokens_stops (int): Number of generations the backend reports as stopped at the token limit across all tasks.
+            unfinished_reasoning (int): Number of generations that ended inside an unclosed reasoning block across all tasks.
         """
 
         hashes: dict = field(default_factory=dict)
@@ -204,6 +213,9 @@ class DetailsLogger:
         non_truncated: int = 0
         padded: int = 0
         non_padded: int = 0
+        empty_generations: int = 0
+        max_tokens_stops: int = 0
+        unfinished_reasoning: int = 0
 
     @dataclass
     class Hash:
@@ -238,6 +250,9 @@ class DetailsLogger:
         hash_input_tokens: str = ""
         hash_cont_tokens: str = ""
 
+    # Finish reasons backends use for a generation cut off at the token limit
+    MAX_TOKENS_FINISH_REASONS = ("length", "max_tokens")
+
     hashes: dict[str, list[Hash]] = field(default_factory=lambda: collections.defaultdict(list))
     compiled_hashes: dict[str, CompiledHash] = field(
         default_factory=lambda: collections.defaultdict(DetailsLogger.CompiledHash)
@@ -267,6 +282,7 @@ class DetailsLogger:
         """
         detail = self.Detail(doc, model_response, metrics)
         self.details[task_name].append(detail)
+        self._count_generation_outcomes(task_name, model_response)
 
         hash = self.Hash()
         hash.example = xxhash.xxh64(doc.query.encode("utf-8")).hexdigest()
@@ -274,8 +290,36 @@ class DetailsLogger:
         hash.cont_tokens = xxhash.xxh64(str(model_response.output_tokens).encode("utf-8")).hexdigest()
         self.hashes[task_name].append(hash)
 
+    def _count_generation_outcomes(self, task_name: str, model_response: ModelResponse) -> None:
+        """Counts generations that were empty, stopped at the token limit, or ended inside unfinished reasoning."""
+        texts = (
+            model_response.text_post_processed
+            if model_response.text_post_processed is not None
+            else model_response.text
+        )
+        empty = sum(1 for text in texts if text is None or not text.strip())
+        max_tokens = sum(1 for reason in model_response.finish_reasons if reason in self.MAX_TOKENS_FINISH_REASONS)
+        unfinished = sum(1 for flag in model_response.reasoning_unfinished if flag)
+
+        for compiled in (self.compiled_details[task_name], self.compiled_details_over_all_tasks):
+            compiled.empty_generations += empty
+            compiled.max_tokens_stops += max_tokens
+            compiled.unfinished_reasoning += unfinished
+
+    def _warn_on_generation_outcomes(self) -> None:
+        for task_name, compiled in sorted(self.compiled_details.items()):
+            if compiled.empty_generations or compiled.max_tokens_stops or compiled.unfinished_reasoning:
+                logger.warning(
+                    f"{task_name}: {compiled.empty_generations} empty generation(s), "
+                    f"{compiled.max_tokens_stops} stopped at the token limit, "
+                    f"{compiled.unfinished_reasoning} ended inside unfinished reasoning. "
+                    "These are scored as the model's answers; consider raising max_new_tokens "
+                    "or setting remove_unfinished_reasoning."
+                )
+
     def aggregate(self):
         """Hashes the details for each task and then for all tasks."""
+        self._warn_on_generation_outcomes()
         for task_name in self.hashes:
             compiled_hash = self.CompiledHash()
             compiled_hash.hash_examples = xxhash.xxh64(

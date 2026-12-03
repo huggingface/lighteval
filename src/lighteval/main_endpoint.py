@@ -40,6 +40,7 @@ from lighteval.cli_args import (
     push_to_tensorboard,
     reasoning_tags,
     remove_reasoning_tags,
+    remove_unfinished_reasoning,
     results_org,
     results_path_template,
     save_details,
@@ -73,6 +74,7 @@ def inference_endpoint(
     load_responses_from_details_date_id: load_responses_from_details_date_id.type = load_responses_from_details_date_id.default,
     remove_reasoning_tags: remove_reasoning_tags.type = remove_reasoning_tags.default,
     reasoning_tags: reasoning_tags.type = reasoning_tags.default,
+    remove_unfinished_reasoning: remove_unfinished_reasoning.type = remove_unfinished_reasoning.default,
     # === saving ===
     output_dir: output_dir.type = output_dir.default,
     results_path_template: results_path_template.type = results_path_template.default,
@@ -123,6 +125,7 @@ def inference_endpoint(
         load_responses_from_details_date_id=load_responses_from_details_date_id,
         remove_reasoning_tags=remove_reasoning_tags,
         reasoning_tags=reasoning_tags,
+        remove_unfinished_reasoning=remove_unfinished_reasoning,
         load_tasks_multilingual=load_tasks_multilingual,
     )
     pipeline = Pipeline(
@@ -158,6 +161,7 @@ def tgi(
     load_responses_from_details_date_id: load_responses_from_details_date_id.type = load_responses_from_details_date_id.default,
     remove_reasoning_tags: remove_reasoning_tags.type = remove_reasoning_tags.default,
     reasoning_tags: reasoning_tags.type = reasoning_tags.default,
+    remove_unfinished_reasoning: remove_unfinished_reasoning.type = remove_unfinished_reasoning.default,
     # === saving ===
     output_dir: output_dir.type = output_dir.default,
     results_path_template: results_path_template.type = results_path_template.default,
@@ -206,6 +210,7 @@ def tgi(
         load_responses_from_details_date_id=load_responses_from_details_date_id,
         remove_reasoning_tags=remove_reasoning_tags,
         reasoning_tags=reasoning_tags,
+        remove_unfinished_reasoning=remove_unfinished_reasoning,
     )
     pipeline = Pipeline(
         tasks=tasks,
@@ -243,6 +248,7 @@ def litellm(
     load_responses_from_details_date_id: load_responses_from_details_date_id.type = load_responses_from_details_date_id.default,
     remove_reasoning_tags: remove_reasoning_tags.type = remove_reasoning_tags.default,
     reasoning_tags: reasoning_tags.type = reasoning_tags.default,
+    remove_unfinished_reasoning: remove_unfinished_reasoning.type = remove_unfinished_reasoning.default,
     # === saving ===
     output_dir: output_dir.type = output_dir.default,
     results_path_template: results_path_template.type = results_path_template.default,
@@ -300,6 +306,7 @@ def litellm(
         load_responses_from_details_date_id=load_responses_from_details_date_id,
         remove_reasoning_tags=remove_reasoning_tags,
         reasoning_tags=reasoning_tags,
+        remove_unfinished_reasoning=remove_unfinished_reasoning,
     )
     pipeline = Pipeline(
         tasks=tasks,
@@ -346,6 +353,7 @@ def inference_providers(
     wandb: wandb.type = wandb.default,
     remove_reasoning_tags: remove_reasoning_tags.type = remove_reasoning_tags.default,
     reasoning_tags: reasoning_tags.type = reasoning_tags.default,
+    remove_unfinished_reasoning: remove_unfinished_reasoning.type = remove_unfinished_reasoning.default,
     # === debug ===
     max_samples: max_samples.type = max_samples.default,
     job_id: job_id.type = job_id.default,
@@ -390,6 +398,7 @@ def inference_providers(
         load_responses_from_details_date_id=None,
         remove_reasoning_tags=remove_reasoning_tags,
         reasoning_tags=reasoning_tags,
+        remove_unfinished_reasoning=remove_unfinished_reasoning,
     )
     pipeline = Pipeline(
         tasks=tasks,

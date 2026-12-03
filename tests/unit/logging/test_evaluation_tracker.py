@@ -443,6 +443,9 @@ class TestProperties(unittest.TestCase):
                         "non_truncated": 0,
                         "padded": 0,
                         "non_padded": 0,
+                        "empty_generations": 0,
+                        "max_tokens_stops": 0,
+                        "unfinished_reasoning": 0,
                     },
                 )
 

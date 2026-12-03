@@ -372,6 +372,7 @@ class LiteLLMClient(LightevalModel):
                     # In empty responses, the model should return an empty string instead of None
                     text=result if result[0] else [""],
                     reasonings=reasonings,
+                    finish_reasons=[getattr(choice, "finish_reason", None) for choice in response.choices],
                     input=context,
                 )
                 results.append(cur_response)

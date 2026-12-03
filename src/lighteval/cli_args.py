@@ -113,6 +113,17 @@ reasoning_tags = Arg(
     default="[('<think>', '</think>')]",
 )
 
+remove_unfinished_reasoning = Arg(
+    type=Annotated[
+        bool,
+        Option(
+            help="Whether to also drop a reasoning block that is opened but never closed (for example cut off at the token limit), instead of scoring it as the answer.",
+            rich_help_panel=HELP_PANEL_NAME_1,
+        ),
+    ],
+    default=False,
+)
+
 load_tasks_multilingual = Arg(
     type=Annotated[
         bool,

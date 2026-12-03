@@ -315,3 +315,50 @@ def remove_reasoning_tags(text: str, tag_pairs: list[tuple[str, str]]) -> str:
                 break
 
     return result
+
+
+def has_unfinished_reasoning(text: str, tag_pairs: list[tuple[str, str]]) -> bool:
+    """Returns True if the text opens a reasoning block that is never closed.
+
+    This happens when a reasoning model stops (for example at the maximum number of new tokens)
+    before it closes its reasoning. `remove_reasoning_tags` leaves such a block in place, so the
+    unfinished reasoning would otherwise be scored as the answer.
+
+    Args:
+        text (str): The model output, before or after `remove_reasoning_tags`.
+        tag_pairs (list[tuple[str, str]]): List of (start_tag, end_tag) pairs.
+
+    Returns:
+        bool: True if a start tag remains once every complete tag pair is removed.
+
+    Examples:
+        >>> has_unfinished_reasoning("<think> The answer is B because", [("<think>", "</think>")])
+        True
+
+        >>> has_unfinished_reasoning("<think> Reasoning </think> B", [("<think>", "</think>")])
+        False
+    """
+    remaining = remove_reasoning_tags(text, tag_pairs)
+    return any(start_tag in remaining for start_tag, _ in tag_pairs)
+
+
+def remove_unfinished_reasoning(text: str, tag_pairs: list[tuple[str, str]]) -> str:
+    """Removes complete reasoning blocks, then drops an unclosed one and everything after it.
+
+    Args:
+        text (str): The model output.
+        tag_pairs (list[tuple[str, str]]): List of (start_tag, end_tag) pairs.
+
+    Returns:
+        str: The text with complete reasoning blocks removed and cut at the first unclosed start tag.
+
+    Examples:
+        >>> remove_unfinished_reasoning("<think> The answer is B because", [("<think>", "</think>")])
+        ''
+
+        >>> remove_unfinished_reasoning("<think>a</think> C <think> on reflection", [("<think>", "</think>")])
+        ' C '
+    """
+    result = remove_reasoning_tags(text, tag_pairs)
+    cut = min((result.find(start_tag) for start_tag, _ in tag_pairs if start_tag in result), default=-1)
+    return result if cut == -1 else result[:cut]

@@ -44,7 +44,12 @@ from lighteval.tasks.registry import Registry
 from lighteval.tasks.requests import SamplingMethod
 from lighteval.utils.imports import is_package_available
 from lighteval.utils.parallelism import test_all_gather
-from lighteval.utils.utils import make_results_table, remove_reasoning_tags
+from lighteval.utils.utils import (
+    has_unfinished_reasoning,
+    make_results_table,
+    remove_reasoning_tags,
+    remove_unfinished_reasoning,
+)
 
 
 if is_package_available("accelerate"):
@@ -92,6 +97,7 @@ class PipelineParameters:
     cot_prompt: str | None = None
     remove_reasoning_tags: bool = True
     reasoning_tags: str | list[tuple[str, str]] = "[('<think>', '</think>')]"
+    remove_unfinished_reasoning: bool = False
     load_responses_from_details_date_id: str | None = None
     bootstrap_iters: int = 1000
     load_tasks_multilingual: bool = False
@@ -349,12 +355,21 @@ class Pipeline:
         logger.info("--- POST-PROCESSING MODEL RESPONSES ---")
 
         if self.pipeline_parameters.remove_reasoning_tags:
+            tag_pairs = self.pipeline_parameters.reasoning_tags
+            remove = (
+                remove_unfinished_reasoning
+                if self.pipeline_parameters.remove_unfinished_reasoning
+                else remove_reasoning_tags
+            )
             for _, responses in sampling_method_responses.items():
                 for response in responses:
+                    response.reasoning_unfinished = [
+                        has_unfinished_reasoning(text=text, tag_pairs=tag_pairs) for text in response.text
+                    ]
                     response.text_post_processed = [
-                        remove_reasoning_tags(
+                        remove(
                             text=text,
-                            tag_pairs=self.pipeline_parameters.reasoning_tags,
+                            tag_pairs=tag_pairs,
                         )
                         for text in response.text
                     ]

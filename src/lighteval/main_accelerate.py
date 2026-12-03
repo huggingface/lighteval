@@ -41,6 +41,7 @@ from lighteval.cli_args import (
     push_to_tensorboard,
     reasoning_tags,
     remove_reasoning_tags,
+    remove_unfinished_reasoning,
     results_org,
     results_path_template,
     save_details,
@@ -67,6 +68,7 @@ def accelerate(  # noqa C901
     load_responses_from_details_date_id: load_responses_from_details_date_id.type = load_responses_from_details_date_id.default,
     remove_reasoning_tags: remove_reasoning_tags.type = remove_reasoning_tags.default,
     reasoning_tags: reasoning_tags.type = reasoning_tags.default,
+    remove_unfinished_reasoning: remove_unfinished_reasoning.type = remove_unfinished_reasoning.default,
     # === saving ===
     output_dir: output_dir.type = output_dir.default,
     results_path_template: results_path_template.type = results_path_template.default,
@@ -115,6 +117,7 @@ def accelerate(  # noqa C901
         max_samples=max_samples,
         remove_reasoning_tags=remove_reasoning_tags,
         reasoning_tags=reasoning_tags,
+        remove_unfinished_reasoning=remove_unfinished_reasoning,
         load_responses_from_details_date_id=load_responses_from_details_date_id,
     )
 

@@ -413,6 +413,7 @@ class VLLMModel(LightevalModel):
                     text=result,
                     output_tokens=list(output_token_ids),
                     input_tokens=input_token_ids,
+                    finish_reasons=[output.finish_reason for output in vllm_output.outputs],
                 )
                 results.append(cur_response)
 
@@ -677,6 +678,7 @@ class AsyncVLLMModel(VLLMModel):
                 logprobs=logprobs,
                 output_tokens=list(output_token_ids),
                 input_tokens=input_token_ids,
+                finish_reasons=[output.finish_reason for output in response.outputs],
             )
             results.append(cur_response)
 
