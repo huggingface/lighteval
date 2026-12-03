@@ -401,6 +401,80 @@ class TestPipelineReasoningTags(unittest.TestCase):
             print(context.__dict__)
             self.assertIn("reasoning_tags must be a list of pair tuples", str(context.exception))
 
+    def _evaluate(self, responses, **params):
+        FakeRegistry, TestDummyModel = self._mock_task_registry(
+            self.input_task_name, self.task_config, self.test_docs, responses
+        )
+
+        if is_package_available("accelerate"):
+            from accelerate import Accelerator
+
+            Accelerator()
+
+        with patch("lighteval.pipeline.Registry", FakeRegistry):
+            pipeline = Pipeline(
+                tasks="test_reasoning_task|0",
+                pipeline_parameters=PipelineParameters(
+                    launcher_type=ParallelismManager.NONE,
+                    reasoning_tags=[("<think>", "</think>")],
+                    max_samples=1,
+                    **params,
+                ),
+                evaluation_tracker=EvaluationTracker(output_dir=self.temp_dir),
+                model=TestDummyModel(DummyModelConfig(seed=42)),
+            )
+            pipeline.evaluate()
+        return pipeline
+
+    def test_reasoning_cut_off_at_the_token_limit_is_counted(self):
+        """A reply that stops inside its reasoning is counted, and by default still scored as before."""
+        responses = [ModelResponse(text=["<think>2+2 is 4, so the answer is"], finish_reasons=["length"])]
+
+        with self.assertLogs("lighteval.logging.info_loggers", level="WARNING") as logs:
+            pipeline = self._evaluate(responses)
+
+        details = pipeline.evaluation_tracker.details["test_reasoning_task|0"][0]["model_response"]
+        self.assertEqual(details["text_post_processed"], ["<think>2+2 is 4, so the answer is"])
+        self.assertEqual(details["reasoning_unfinished"], [True])
+
+        summary = pipeline.evaluation_tracker.details_logger.compiled_details["test_reasoning_task|0"]
+        self.assertEqual(summary.unfinished_reasoning, 1)
+        self.assertEqual(summary.max_tokens_stops, 1)
+        self.assertEqual(summary.empty_generations, 0)
+        overall = pipeline.evaluation_tracker.details_logger.compiled_details_over_all_tasks
+        self.assertEqual((overall.unfinished_reasoning, overall.max_tokens_stops), (1, 1))
+        self.assertIn("1 ended inside unfinished reasoning", "\n".join(logs.output))
+
+    def test_remove_unfinished_reasoning_scores_no_answer(self):
+        """With the opt-in, unfinished reasoning is dropped instead of being scored as the answer."""
+        responses = [ModelResponse(text=["<think>2+2 is 4, so the answer is"], finish_reasons=["length"])]
+
+        pipeline = self._evaluate(responses, remove_unfinished_reasoning=True)
+
+        details = pipeline.evaluation_tracker.details["test_reasoning_task|0"][0]["model_response"]
+        self.assertEqual(details["text_post_processed"], [""])
+        summary = pipeline.evaluation_tracker.details_logger.compiled_details["test_reasoning_task|0"]
+        self.assertEqual((summary.unfinished_reasoning, summary.empty_generations), (1, 1))
+
+    def test_empty_generation_is_counted(self):
+        responses = [ModelResponse(text=[""], finish_reasons=["length"])]
+
+        pipeline = self._evaluate(responses)
+
+        summary = pipeline.evaluation_tracker.details_logger.compiled_details["test_reasoning_task|0"]
+        self.assertEqual((summary.empty_generations, summary.max_tokens_stops), (1, 1))
+        self.assertEqual(pipeline.evaluation_tracker.results["summary_general"]["empty_generations"], 1)
+
+    def test_finished_reply_is_not_counted(self):
+        responses = [ModelResponse(text=["<think>2+2=4</think>4"], finish_reasons=["stop"])]
+
+        pipeline = self._evaluate(responses)
+
+        summary = pipeline.evaluation_tracker.details_logger.compiled_details["test_reasoning_task|0"]
+        self.assertEqual(
+            (summary.empty_generations, summary.max_tokens_stops, summary.unfinished_reasoning), (0, 0, 0)
+        )
+
     def test_default_reasoning_tags(self):
         """Test that default reasoning tags are correctly set."""
 
@@ -409,6 +483,7 @@ class TestPipelineReasoningTags(unittest.TestCase):
         # Check that default reasoning tags are set
         self.assertEqual(pipeline_params.reasoning_tags, [("<think>", "</think>")])
         self.assertTrue(pipeline_params.remove_reasoning_tags)
+        self.assertFalse(pipeline_params.remove_unfinished_reasoning)
 
 
 if __name__ == "__main__":

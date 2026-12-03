@@ -70,6 +70,15 @@ class ModelResponse:
             Used for PMI (Pointwise Mutual Information) normalization.
             **Required for**: PMI metrics.
 
+        finish_reasons (list[str | None]):
+            Why each generation stopped, as reported by the backend (for example "stop" or
+            "length"). Empty when the backend does not report it.
+
+        reasoning_unfinished (list[bool]):
+            Whether each generation ended inside a reasoning block that was opened but never
+            closed, for example because it hit the maximum number of new tokens. Set during
+            post-processing when reasoning tags are removed.
+
     Usage Examples:
 
         **For generative tasks (text completion, summarization):**
@@ -127,6 +136,8 @@ class ModelResponse:
     output_tokens: list[list[int]] = field(default_factory=list)  # Model generations
     text_post_processed: list[str] | None = None  # The text of the response postprocessed
     reasonings: list[str | None] = field(default_factory=list)  # The reasoning content of the response
+    finish_reasons: list[str | None] = field(default_factory=list)  # Why each generation stopped, if the backend says
+    reasoning_unfinished: list[bool] = field(default_factory=list)  # Whether it ended inside open reasoning
 
     # Model logprob outputs
     logprobs: list[float] = field(default_factory=list)  # Log probabilities of the response

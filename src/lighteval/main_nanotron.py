@@ -32,6 +32,7 @@ from lighteval.cli_args import (
     load_tasks_multilingual,
     reasoning_tags,
     remove_reasoning_tags,
+    remove_unfinished_reasoning,
 )
 from lighteval.utils.imports import requires
 
@@ -48,6 +49,7 @@ def nanotron(
     load_tasks_multilingual: load_tasks_multilingual.type = load_tasks_multilingual.default,
     remove_reasoning_tags: remove_reasoning_tags.type = remove_reasoning_tags.default,
     reasoning_tags: reasoning_tags.type = reasoning_tags.default,
+    remove_unfinished_reasoning: remove_unfinished_reasoning.type = remove_unfinished_reasoning.default,
 ):
     """
     Evaluate models using nanotron as backend.
@@ -104,6 +106,7 @@ def nanotron(
         max_samples=lighteval_config.tasks.max_samples,
         remove_reasoning_tags=remove_reasoning_tags,
         reasoning_tags=reasoning_tags,
+        remove_unfinished_reasoning=remove_unfinished_reasoning,
         load_tasks_multilingual=load_tasks_multilingual,
     )
 
