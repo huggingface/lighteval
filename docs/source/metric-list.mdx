@@ -9,6 +9,8 @@ These metrics use log-likelihood of the different possible targets.
 - `recall_at_k`: Fraction of instances where the choice with the k-st best logprob or better was correct
 - `mrr`: Mean reciprocal rank, a measure of the quality of a ranking of choices ordered by correctness/relevance
 - `target_perplexity`: Perplexity of the different choices available.
+- `ece`: Expected Calibration Error of the choice probabilities (softmax of the logprobs for each choice), over 10 confidence bins of equal width: part of the `calibration_metrics` grouping.
+- `brier_score`: Multiclass Brier score of the choice probabilities against the gold choice: part of the `calibration_metrics` grouping.
 - `acc_golds_likelihood`: A bit different, it actually checks if the average logprob of a single target is above or below 0.5.
 - `multi_f1_numeric`: Loglikelihood F1 score for multiple gold targets.
 
