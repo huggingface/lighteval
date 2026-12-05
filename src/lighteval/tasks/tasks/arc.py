@@ -22,6 +22,8 @@ paper:
 https://arxiv.org/abs/1803.05457
 """
 
+from string import ascii_uppercase
+
 from inspect_ai.dataset import Sample
 from inspect_ai.scorer import choice
 from inspect_ai.solver import multiple_choice
@@ -42,7 +44,9 @@ def arc_prompt(line, task_name: str = None):
 
 def record_to_sample(record):
     query = record["question"].strip()
-    target = record["answerKey"]
+    # Some ARC questions label their choices "1"-"4" instead of "A"-"D", but the
+    # multiple_choice solver always shows letters, so map the key to a letter.
+    target = ascii_uppercase[record["choices"]["label"].index(record["answerKey"])]
     choices = record["choices"]["text"]
 
     return Sample(input=query, target=target, choices=choices)
