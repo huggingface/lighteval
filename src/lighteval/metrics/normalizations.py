@@ -203,7 +203,7 @@ def math_normalizer(text: str) -> str:  # noqa C901
             substrs = substrs[1:]
             for substr in substrs:
                 new_str += "\\frac"
-                if substr[0] == "{":
+                if substr.startswith("{"):
                     new_str += substr
                 else:
                     try:
@@ -305,7 +305,7 @@ def math_normalizer(text: str) -> str:  # noqa C901
         splits = text.split("\\sqrt")
         new_string = splits[0]
         for split in splits[1:]:
-            if split[0] != "{":
+            if split and split[0] != "{":
                 a = split[0]
                 new_substr = "\\sqrt{" + a + "}" + split[1:]
             else:
