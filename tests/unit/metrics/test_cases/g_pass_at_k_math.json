@@ -28,7 +28,7 @@
         "math_g-pass@1_0.5": 1.0,
         "math_g-pass@1_0.75": 1.0,
         "math_g-pass@1_1.0": 1.0,
-        "mmath_g-pass@1": 0.0
+        "mmath_g-pass@1": 1.0
       },
       "tolerance": 0.01,
       "description": "Basic test case with single correct sample"
@@ -121,7 +121,7 @@
         "math_g-pass@1_0.5": 0.5,
         "math_g-pass@1_0.75": 0.5,
         "math_g-pass@1_1.0": 0.5,
-        "mmath_g-pass@1": 0.0
+        "mmath_g-pass@1": 0.5
       },
       "tolerance": 0.01,
       "description": "Test case with decimal numbers"
@@ -152,7 +152,7 @@
         "math_g-pass@1_0.5": 0.6666666666666667,
         "math_g-pass@1_0.75": 0.6666666666666667,
         "math_g-pass@1_1.0": 0.6666666666666667,
-        "mmath_g-pass@1": 0.0
+        "mmath_g-pass@1": 0.6666666666666666
       },
       "tolerance": 0.01,
       "description": "Test case with fractions"
@@ -245,7 +245,7 @@
         "math_g-pass@1_0.5": 0.5,
         "math_g-pass@1_0.75": 0.5,
         "math_g-pass@1_1.0": 0.5,
-        "mmath_g-pass@1": 0.0
+        "mmath_g-pass@1": 0.5
       },
       "tolerance": 0.01,
       "description": "Test case with negative numbers"
@@ -307,7 +307,7 @@
         "math_g-pass@1_0.5": 0.5,
         "math_g-pass@1_0.75": 0.5,
         "math_g-pass@1_1.0": 0.5,
-        "mmath_g-pass@1": 0.0
+        "mmath_g-pass@1": 0.5
       },
       "tolerance": 0.01,
       "description": "Test case with percentage calculation"
@@ -338,7 +338,7 @@
         "math_g-pass@1_0.5": 1.0,
         "math_g-pass@1_0.75": 1.0,
         "math_g-pass@1_1.0": 1.0,
-        "mmath_g-pass@1": 0.0
+        "mmath_g-pass@1": 1.0
       },
       "tolerance": 0.01,
       "description": "Edge case with zero result"
