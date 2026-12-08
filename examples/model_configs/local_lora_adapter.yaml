@@ -1,0 +1,35 @@
+# YAML shape `lighteval accelerate` accepts for a local LoRA adapter.
+# See docs/source/evaluate-local-adapters.mdx.
+#
+#   pip install "lighteval[adapters]"   # pins peft==0.3.0
+#   lighteval accelerate examples/model_configs/local_lora_adapter.yaml "gsm8k|0"
+#
+# Point model_name and base_model at your own directories (or Hub repo ids).
+# peft==0.3.0 reads adapter_model.bin next to adapter_config.json. It does not
+# read adapter_model.safetensors.
+#
+# On current main this file selects AdapterModelConfig, then loading stops:
+# AdapterModel reads config.pretrained (not a field), and the Transformers
+# config and tokenizer are resolved from model_name instead of base_model.
+model_parameters:
+  # Selector only. The accelerate command reads this, picks AdapterModelConfig,
+  # then drops the key. It is not a path. Without it, the file loads as a
+  # plain Transformers model and base_model is rejected.
+  adapter_weights: true
+
+  # Adapter directory, or a Hub repo id. With peft==0.3.0 the directory needs
+  # adapter_config.json and adapter_model.bin.
+  model_name: "./checkpoints/my-lora-adapter"
+
+  # Checkpoint the adapter was trained on. Local directory or Hub repo id.
+  base_model: "./checkpoints/my-base-model"
+
+  dtype: "float16"
+  # Batch size lives here. lighteval accelerate does not accept
+  # --override-batch-size; that flag was removed.
+  batch_size: 1
+  max_length: 2048
+  trust_remote_code: false
+  generation_parameters:
+    temperature: 0.0
+    max_new_tokens: 256
