@@ -1,0 +1,48 @@
+# Evaluate a local LoRA adapter
+
+`lighteval accelerate` selects the LoRA adapter backend only when the YAML sets `adapter_weights: true`. That key is a switch, not a filesystem path. The command reads it, builds `AdapterModelConfig`, and removes it before the config object is created. Put the adapter directory in `model_name` and the checkpoint the adapter was trained on in `base_model`. Either value can be a local directory or a Hub repo id.
+
+Install the adapter extra before that config can be constructed:
+
+```bash
+pip install "lighteval[adapters]"
+```
+
+The extra pins `peft==0.3.0`. That release loads `adapter_model.bin` beside `adapter_config.json`. An adapter that only has `adapter_model.safetensors` is not read.
+
+## Example
+
+`examples/model_configs/local_lora_adapter.yaml` is the template. Replace the two paths with your own checkpoints:
+
+```yaml
+model_parameters:
+  adapter_weights: true
+  model_name: "./checkpoints/my-lora-adapter"
+  base_model: "./checkpoints/my-base-model"
+  dtype: "float16"
+  batch_size: 1
+  max_length: 2048
+  trust_remote_code: false
+  generation_parameters:
+    temperature: 0.0
+    max_new_tokens: 256
+```
+
+The matching command is:
+
+```bash
+lighteval accelerate \
+    examples/model_configs/local_lora_adapter.yaml \
+    "gsm8k|0"
+```
+
+> [!WARNING]
+> On current main this command does not finish loading a typical adapter directory. `AdapterModel` still reads `config.pretrained`, and that attribute is not a config field (`extra="forbid"` rejects a `pretrained` key). The Transformers config and the tokenizer are still taken from `model_name`, not from `base_model`, so a directory that only contains `adapter_config.json` and `adapter_model.bin` fails before the weights are merged.
+
+Generation length is `generation_parameters.max_new_tokens`. There is no `max_generation_toks` field.
+
+## Batch size
+
+Set `batch_size` in the YAML (or `batch_size=1` inside a `model_name=...` argument string). `lighteval accelerate` does not accept `--override-batch-size`.
+
+That flag was removed. A command copied from an older guide or task docstring that still appends `--override-batch-size` fails as an unrecognized argument. Delete the flag and set `batch_size` in the config instead. Omit `batch_size` only when you want the transformers backend to pick a size that fits in memory.
