@@ -58,6 +58,12 @@ lighteval accelerate \
      truthfulqa:mc
 ```
 
+### Local LoRA adapters
+
+A LoRA checkpoint is not selected by `model_name=` on its own. Pass a YAML file with `adapter_weights: true`, `model_name` set to the adapter directory, and `base_model` set to the checkpoint the adapter was trained on. The template is [Evaluate a local adapter](evaluate-local-adapters). On current main, building that config does not finish loading an adapter-only directory; the page says where loading stops.
+
+Batch size is the `batch_size` field in that file. `lighteval accelerate` does not accept `--override-batch-size`; a command that still includes the flag is rejected. Remove it and set `batch_size` instead.
+
 ### Task Specification
 
 Tasks have a function applied at the sample level and one at the corpus level. For example,
