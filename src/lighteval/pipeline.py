@@ -376,9 +376,14 @@ class Pipeline:
         logger.info("--- COMPUTING METRICS ---")
         task_metric_category_groups = collections.defaultdict(lambda: collections.defaultdict(list))
 
-        for sampling_method, model_responses in sampling_method_responses.items():
-            for doc, model_reponse in zip(self.sampling_docs[sampling_method], model_responses):
-                task_metric_category_groups[doc.task_name][sampling_method].append((doc, model_reponse))
+        for sampling_method, docs in self.sampling_docs.items():
+            model_responses = sampling_method_responses.get(sampling_method, [])
+            if len(model_responses) != len(docs):
+                raise ValueError(
+                    f"{sampling_method.name} expected {len(docs)} model responses, got {len(model_responses)}."
+                )
+            for doc, model_response in zip(docs, model_responses):
+                task_metric_category_groups[doc.task_name][sampling_method].append((doc, model_response))
 
         for task_name, samples_per_method in task_metric_category_groups.items():
             task: LightevalTask = self.tasks_dict[task_name]
