@@ -447,6 +447,8 @@ class MRR(SampleLevelComputation):
     def compute(self, doc: Doc, model_response: ModelResponse, **kwargs) -> float:
         """Mean reciprocal rank. Measures the quality of a ranking of choices (ordered by correctness).
 
+        Choices with the same score keep their original order, matching Recall at 1.
+
         Args:
             model_response (ModelResponse): The model's response containing logprobs.
             doc (Doc): The document containing choices and gold indices.
@@ -457,15 +459,14 @@ class MRR(SampleLevelComputation):
         """
         choices_logprobs = model_response.logprobs
         gold_ixs = as_list(doc.gold_index)
-        choices_logprobs = model_response.logprobs
 
         if self.length_normalization:
             choices_logprobs = [
                 choice_logprob / len(choice) for choice_logprob, choice in zip(choices_logprobs, doc.choices)
             ]
 
-        ranked_choices = [sorted(choices_logprobs, reverse=True).index(choices_logprobs[gold]) for gold in gold_ixs]
-        return 1.0 / (min(ranked_choices) + 1)
+        ranking = sorted(range(len(choices_logprobs)), key=choices_logprobs.__getitem__, reverse=True)
+        return 1.0 / (min(ranking.index(gold) for gold in gold_ixs) + 1)
 
 
 class AccGoldLikelihood(SampleLevelComputation):
