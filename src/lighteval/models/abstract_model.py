@@ -339,12 +339,21 @@ class LightevalModel(ABC):
 
             return context_encs, continuation_enc
 
-        # Handle list of continuations
-        context_enc = self.tok_encode(context)
+        def encode_without_appended_eos(text: str) -> list[int]:
+            if not self.add_special_tokens:
+                return self.tok_encode(text)
+            encoding = self.tokenizer(text, add_special_tokens=True, return_special_tokens_mask=True)
+            tokens = encoding["input_ids"]
+            if tokens and tokens[-1] == self.tokenizer.eos_token_id and encoding["special_tokens_mask"][-1]:
+                return tokens[:-1]
+            return tokens
+
+        # Exclude an automatically added EOS before finding the answer boundary.
+        context_enc = encode_without_appended_eos(context)
         context_encs = []
         continuations_encs = []
         for cont in continuations:
-            whole_enc = self.tok_encode(context + cont)
+            whole_enc = encode_without_appended_eos(context + cont)
             context_enc_len = len(context_enc)
             if len(context_enc) == len(whole_enc):
                 context_enc_len = len(context_enc) - 1

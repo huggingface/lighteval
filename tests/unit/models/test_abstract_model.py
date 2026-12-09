@@ -20,7 +20,12 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from transformers import AutoTokenizer
+import pytest
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Whitespace
+from tokenizers.processors import TemplateProcessing
+from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
 from lighteval.models.dummy.dummy_model import DummyModel, DummyModelConfig
 
@@ -57,3 +62,26 @@ def test_tok_encode_pair_move_trailing_context_space():
     model.move_trailing_context_space = False
     _, cont_kept = model.tok_encode_pair(context, continuation, pairwise=True)
     assert cont_kept == bare
+
+
+@pytest.mark.parametrize("pairwise", [False, True])
+@pytest.mark.parametrize("continuation", ["answer", "answer [EOS]"])
+def test_tok_encode_pair_excludes_only_automatically_added_eos(tmp_path, pairwise, continuation):
+    class SpecialTokenDummyModel(DummyModel):
+        @property
+        def add_special_tokens(self):
+            return True
+
+    vocab = {"[UNK]": 0, "[BOS]": 1, "[EOS]": 2, "Prompt": 3, "answer": 4}
+    tokenizer = Tokenizer(WordLevel(vocab, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.post_processor = TemplateProcessing(single="[BOS] $A [EOS]", special_tokens=[("[BOS]", 1), ("[EOS]", 2)])
+    model = SpecialTokenDummyModel(DummyModelConfig(cache_dir=str(tmp_path)))
+    model._tokenizer = PreTrainedTokenizerFast(
+        tokenizer_object=tokenizer, unk_token="[UNK]", bos_token="[BOS]", eos_token="[EOS]"
+    )
+
+    encoded_context, encoded_continuation = model.tok_encode_pair("Prompt ", [continuation], pairwise=pairwise)
+
+    assert encoded_context == [[1, 3]]
+    assert encoded_continuation == [[4, 2] if "[EOS]" in continuation else [4]]
