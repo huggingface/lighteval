@@ -225,14 +225,11 @@ class LiteLLMClient(LightevalModel):
         for attempt in range(self.API_MAX_RETRY):
             try:
                 response = litellm.completion(**kwargs)
-                content = response.choices[0].message.content
-
                 # If response is empty, retry without caching (maybe the error is recoverable and solved with a retry)
-                if not content:
+                if not any(choice.message.content for choice in response.choices):
                     logger.info("Response is empty, retrying without caching")
                     kwargs["caching"] = False
                     response = litellm.completion(**kwargs)
-                    content = response.choices[0].message.content
 
                 return response
             except litellm.BadRequestError as e:
@@ -363,15 +360,14 @@ class LiteLLMClient(LightevalModel):
             responses = self.__call_api_parallel(contexts, return_logits, max_new_tokens, num_samples, stop_sequence)
 
             for response, context in zip(responses, contexts):
-                result: list[str] = [choice.message.content for choice in response.choices]
+                result: list[str] = [choice.message.content or "" for choice in response.choices]
                 reasonings: list[str | None] = [
                     getattr(choice.message, "reasoning_content", None) for choice in response.choices
                 ]
 
                 cur_response = ModelResponse(
-                    # In empty responses, the model should return an empty string instead of None
-                    text=result if result[0] else [""],
-                    reasonings=reasonings,
+                    text=result or [""],
+                    reasonings=reasonings or [None],
                     input=context,
                 )
                 results.append(cur_response)
