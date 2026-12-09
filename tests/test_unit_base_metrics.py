@@ -30,7 +30,7 @@ from lighteval.metrics.dynamic_metrics import (
     NormalizedMultiChoiceProbMetric,
     ProbabilityMetric,
 )
-from lighteval.metrics.metrics_sample import ExactMatches
+from lighteval.metrics.metrics_sample import ExactMatches, GPassAtK
 from lighteval.metrics.normalizations import LogProbCharNorm, helm_normalizer
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.requests import Doc
@@ -338,3 +338,29 @@ class TestBaseMetrics:
     @pytest.mark.skip(reason="Using nltk metric function, no need to test.")
     def test_f1(self):
         assert False
+
+
+def test_g_pass_at_k_infers_sample_count_for_each_response():
+    metric = GPassAtK(k=2, thresholds=[1.0])
+    doc = Doc(query="Pick the right answer", choices=["right"], gold_index=0)
+    short_response = ModelResponse(text=["right", "wrong"])
+    long_response = ModelResponse(text=["wrong", "wrong", "right", "right"])
+
+    assert metric.compute(doc, short_response)["g-pass@2_1.0"] == 0.0
+    assert metric.compute(doc, long_response)["g-pass@2_1.0"] == pytest.approx(1 / 6)
+    assert metric.n is None
+
+
+@pytest.mark.parametrize(
+    ("requested_n", "predictions", "expected"),
+    [
+        (6, ["right", "right"], 1.0),
+        (2, ["wrong", "wrong", "right", "right"], 0.0),
+        (6, [], 0.0),
+    ],
+)
+def test_g_pass_at_k_uses_only_available_requested_predictions(requested_n, predictions, expected):
+    metric = GPassAtK(k=2, n=requested_n, thresholds=[1.0])
+    doc = Doc(query="Pick the right answer", choices=["right"], gold_index=0)
+
+    assert metric.compute(doc, ModelResponse(text=predictions))["g-pass@2_1.0"] == pytest.approx(expected)

@@ -1380,12 +1380,7 @@ class GPassAtK(SamplingMetric, SampleLevelComputation):
         if len(golds) > 1:
             raise Exception("Cannot compute G-Pass@k with several golds")
 
-        if self.n is None:
-            self.n = len(predictions)
-            logger.warning(
-                "n undefined in the G-Pass@k. We assume it's the same as the sample's number of predictions."
-            )
-        elif len(predictions) < self.n:
+        if self.n is not None and len(predictions) < self.n:
             logger.warning(f"Number of predictions is less than {self.n} for G-Pass@k.")
 
         processed_choices = [self.preprocess(text=g) for g in doc.choices]
@@ -1408,7 +1403,7 @@ class GPassAtK(SamplingMetric, SampleLevelComputation):
     def g_pass_at_k(self, all_scores: list[int]) -> float:
         """Computation of G-Pass@k details from http://arxiv.org/abs/2412.13147"""
         c: int = sum(all_scores)
-        n: int = self.n
+        n = len(all_scores)
         ks: int = self.k
         thresholds: list[float] = self.thresholds
 
