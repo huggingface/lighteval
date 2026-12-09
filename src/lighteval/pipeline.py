@@ -44,7 +44,7 @@ from lighteval.tasks.registry import Registry
 from lighteval.tasks.requests import SamplingMethod
 from lighteval.utils.imports import is_package_available
 from lighteval.utils.parallelism import test_all_gather
-from lighteval.utils.utils import make_results_table, remove_reasoning_tags
+from lighteval.utils.utils import as_list, make_results_table, remove_reasoning_tags
 
 
 if is_package_available("accelerate"):
@@ -219,6 +219,8 @@ class Pipeline:
 
         # load the tasks from the configs and their datasets
         self.tasks_dict: dict[str, LightevalTask] = self.registry.load_tasks()
+        if self._metric_options:
+            self._update_num_samples(list(self.tasks_dict.values()))
         LightevalTask.load_datasets(self.tasks_dict, self.pipeline_parameters.dataset_loading_processes)
         self.documents_dict = {
             task.full_name: task.get_docs(self.pipeline_parameters.max_samples) for _, task in self.tasks_dict.items()
@@ -230,25 +232,21 @@ class Pipeline:
                 for sampling in doc.sampling_methods:
                     self.sampling_docs[sampling].append(doc)
 
-        # If there are metric_options defined from the yaml file,
-        # review if they have to be updated.
-        if self._metric_options:
-            self._update_num_samples(list(self.tasks_dict.values()))
-
         self.evaluation_tracker.task_config_logger.log(self.tasks_dict)
 
     def _update_num_samples(self, tasks: list[LightevalTask]):
-        """Helper function to update the num_samples of a given metric via the yaml file.
-        As it has to be done at the metric level, it's better to update the value per metric.
-        It will add a num_samples to the already defined metrics' num_samples if defined in the yaml file.
-        As later when constructing the requests the max is taken over the num_samples, this is valid.
-        """
+        """Include metric overrides in each task's request count and cache configuration."""
         for task in tasks:
-            for metric in task.metrics:
-                if metric_data := self._metric_options.get(metric.metric_name, None):
-                    num_samples = metric_data.get("num_samples", None)
-                    if num_samples:
-                        task.num_samples = [num_samples]
+            requested_samples = [
+                count
+                for metric in task.metrics
+                for name in as_list(metric.metric_name)
+                if (count := (self._metric_options.get(name) or {}).get("num_samples"))
+            ]
+            if requested_samples:
+                task.num_samples.extend(requested_samples)
+                # The registry configuration contributes to the prediction cache key.
+                task.dataset_config.num_samples = [max(task.num_samples)]
 
     def _init_random_seeds(self):
         logger.info("--- INIT SEEDS ---")
