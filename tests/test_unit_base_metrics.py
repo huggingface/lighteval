@@ -20,8 +20,11 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
+import torch
 
 from lighteval.metrics.dynamic_metrics import (
     LogLikelihoodAccMetric,
@@ -30,11 +33,41 @@ from lighteval.metrics.dynamic_metrics import (
     NormalizedMultiChoiceProbMetric,
     ProbabilityMetric,
 )
-from lighteval.metrics.metrics_sample import ExactMatches
+from lighteval.metrics.imports import bert_scorer
+from lighteval.metrics.metrics_sample import BertScore, ExactMatches
 from lighteval.metrics.normalizations import LogProbCharNorm, helm_normalizer
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.requests import Doc
 from lighteval.utils.language import Language
+
+
+@pytest.mark.parametrize(
+    ("references", "expected"),
+    [(["lower match"], 0.6), (["matching summary"], 1.0), (["lower match", "matching summary"], 1.0)],
+)
+def test_bert_score_uses_best_reference(monkeypatch, references, expected):
+    scorer = bert_scorer.BERTScorer(model_type="test-model", num_layers=1, device="cpu")
+    scorer._model = torch.nn.Linear(2, 2)
+    scorer._tokenizer = SimpleNamespace(sep_token_id=0, cls_token_id=1)
+
+    def embed_sentences(sentences, *args, **kwargs):
+        embeddings = torch.tensor([[1.0, 0.0] if s == "matching summary" else [0.6, 0.8] for s in sentences])
+        token_weights = torch.ones((len(sentences), 1))
+        return embeddings.unsqueeze(1), token_weights.bool(), token_weights
+
+    monkeypatch.setattr(bert_scorer, "get_bert_embedding", embed_sentences)
+    metric = BertScore(normalize_gold=str.strip, normalize_pred=str.strip)
+    metric.bert_scorer = scorer
+    doc = Doc(
+        query="Summarize the article.",
+        choices=[" " + ref for ref in references],
+        gold_index=list(range(len(references))),
+    )
+    response = ModelResponse(text=["unprocessed"], text_post_processed=["matching summary "])
+
+    assert metric.compute(doc, response) == pytest.approx(
+        {"BERTScore-P": expected, "BERTScore-R": expected, "BERTScore-F": expected}
+    )
 
 
 class TestBaseMetrics:

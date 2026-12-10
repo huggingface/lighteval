@@ -626,7 +626,7 @@ class BertScore(SampleLevelComputation):
         self.normalize_pred = normalize_pred
 
     def compute(self, doc: Doc, model_response: ModelResponse, **kwargs) -> dict[str, float]:
-        """Computes the prediction, recall and f1 score using the bert scorer.
+        """Computes BERTScore precision, recall, and F1 against the best reference.
 
         Args:
             doc (Doc): The document containing gold references.
@@ -637,7 +637,7 @@ class BertScore(SampleLevelComputation):
             dict: Scores over the current sample's items.
         """
         golds = doc.get_golds()
-        predictions = model_response.final_text
+        prediction = model_response.final_text[0]
 
         if self.bert_scorer is None:
             logger.warning("The first metric computation step might be a bit longer as we need to download the model.")
@@ -645,16 +645,14 @@ class BertScore(SampleLevelComputation):
             self.bert_scorer = BERTScorer(
                 model_type="microsoft/deberta-large-mnli", lang="en", rescale_with_baseline=True, num_layers=9
             )
-        golds = as_list(golds)
-        predictions = as_list(predictions)
         # Normalize
         if self.normalize_gold:
             golds = [self.normalize_gold(g) for g in golds]
 
         if self.normalize_pred:
-            predictions = [self.normalize_pred(p) for p in predictions]
+            prediction = self.normalize_pred(prediction)
 
-        p, r, f = self.bert_scorer.score(predictions, golds)
+        p, r, f = self.bert_scorer.score([prediction], [golds])
         return {"BERTScore-P": p[0].item(), "BERTScore-R": r[0].item(), "BERTScore-F": f[0].item()}
 
 
