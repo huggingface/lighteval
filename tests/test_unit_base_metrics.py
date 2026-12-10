@@ -22,6 +22,7 @@
 
 import numpy as np
 import pytest
+import torch
 
 from lighteval.metrics.dynamic_metrics import (
     LogLikelihoodAccMetric,
@@ -30,11 +31,34 @@ from lighteval.metrics.dynamic_metrics import (
     NormalizedMultiChoiceProbMetric,
     ProbabilityMetric,
 )
-from lighteval.metrics.metrics_sample import ExactMatches
+from lighteval.metrics.metrics_sample import BLEURT, ExactMatches
 from lighteval.metrics.normalizations import LogProbCharNorm, helm_normalizer
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.requests import Doc
 from lighteval.utils.language import Language
+
+
+@pytest.mark.parametrize(
+    ("references", "predictions", "expected"),
+    [
+        (["Ada"], ["Ada"], 0.9),
+        (["Ada", "Lovelace"], ["Lovelace"], 0.9),
+        (["Ada", "Lovelace"], ["Lovelace", "Byron"], 0.6),
+    ],
+)
+def test_bleurt_compares_each_prediction_to_all_references(references, predictions, expected):
+    metric = BLEURT()
+
+    def tokenize(references, predictions, *, return_tensors):
+        assert len(references) == len(predictions)
+        return {"pair_scores": torch.tensor([0.9 if r == p else 0.3 for r, p in zip(references, predictions)])}
+
+    metric._tokenizer = tokenize
+    metric._model = lambda pair_scores: (pair_scores.unsqueeze(-1),)
+    doc = Doc(query="Name the mathematician.", choices=references, gold_index=list(range(len(references))))
+    response = ModelResponse(text=["unprocessed"] * len(predictions), text_post_processed=predictions)
+
+    assert metric.compute(doc, response) == pytest.approx(expected)
 
 
 class TestBaseMetrics:
