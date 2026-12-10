@@ -784,7 +784,7 @@ class BLEURT(SampleLevelComputation):
         return self._model
 
     def compute(self, doc: Doc, model_response: ModelResponse, **kwargs) -> float:
-        """Uses the stored BLEURT scorer to compute the score on the current sample.
+        """Average each prediction's best reference score on the current sample.
 
         Args:
             doc (Doc): The document containing gold references.
@@ -796,10 +796,11 @@ class BLEURT(SampleLevelComputation):
         """
         predictions = model_response.final_text
         golds = doc.get_golds()
-        if len(predictions) == 1:
-            predictions = predictions * len(golds)
-        scores = self.model(**self.tokenizer(golds, predictions, return_tensors="pt"))[0].squeeze()
-        return scores.item()
+        references = golds * len(predictions)
+        candidates = [prediction for prediction in predictions for _ in golds]
+        scores = self.model(**self.tokenizer(references, candidates, return_tensors="pt"))[0]
+        scores_by_prediction = scores.reshape(len(predictions), len(golds))
+        return scores_by_prediction.amax(dim=1).mean().item()
 
 
 class BLEU(SampleLevelComputation):
