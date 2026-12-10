@@ -22,6 +22,7 @@
 
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -90,6 +91,23 @@ class EnhancedJSONEncoder(json.JSONEncoder):
         except TypeError:
             # For classes without json serialization
             return type(o).__name__
+
+
+def _results_for_export(results_dict: dict) -> dict:
+    """Copy aggregate scores into a form that JSON can represent."""
+    metrics_by_task = results_dict.get("results")
+    if metrics_by_task is None:
+        return results_dict
+    return {
+        **results_dict,
+        "results": {
+            task_name: {
+                metric_name: None if isinstance(score, float) and not math.isfinite(score) else score
+                for metric_name, score in metrics.items()
+            }
+            for task_name, metrics in metrics_by_task.items()
+        },
+    }
 
 
 class EvaluationTracker:
@@ -316,7 +334,9 @@ class EvaluationTracker:
         output_results_file = output_dir_results / f"results_{date_id}.json"
         logger.info(f"Saving results to {output_results_file}")
         with self.fs.open(output_results_file, "w") as f:
-            f.write(json.dumps(results_dict, cls=EnhancedJSONEncoder, indent=2, ensure_ascii=False))
+            f.write(
+                json.dumps(_results_for_export(results_dict), cls=EnhancedJSONEncoder, indent=2, ensure_ascii=False)
+            )
 
     def _get_details_sub_folder(self, date_id: str):
         output_dir_details = Path(self.output_dir) / "details" / self.general_config_logger.model_name.strip("/")
@@ -410,7 +430,8 @@ class EvaluationTracker:
 
         # We upload it both as a json and a parquet file
         result_file_base_name = f"results_{date_id}"
-        results_json = json.dumps(results_dict, cls=EnhancedJSONEncoder, indent=2, ensure_ascii=False)
+        export_results = _results_for_export(results_dict)
+        results_json = json.dumps(export_results, cls=EnhancedJSONEncoder, indent=2, ensure_ascii=False)
         url = self.api.upload_file(
             repo_id=repo_id,
             path_or_fileobj=BytesIO(results_json.encode("utf-8")),
@@ -420,7 +441,7 @@ class EvaluationTracker:
         logger.info(f"Uploaded evaluation details to {url}")
 
         results_dataset = Dataset.from_dict(
-            {key: [json.dumps(v, cls=EnhancedJSONEncoder, indent=2)] for key, v in results_dict.items()}
+            {key: [json.dumps(v, cls=EnhancedJSONEncoder, indent=2)] for key, v in export_results.items()}
         )
         results_dataset.to_parquet(f"{fsspec_repo_uri}/{result_file_base_name}.parquet")
 
@@ -434,7 +455,9 @@ class EvaluationTracker:
         repo_id = repo_id if "/" in repo_id else f"{self.hub_results_org}/{repo_id}"
         private = private if private is not None else not self.public
         self.api.create_repo(repo_id, private=private, repo_type="dataset", exist_ok=True)
-        results_json = json.dumps(self.results, cls=EnhancedJSONEncoder, indent=2, ensure_ascii=False)
+        results_json = json.dumps(
+            _results_for_export(self.results), cls=EnhancedJSONEncoder, indent=2, ensure_ascii=False
+        )
         self.api.upload_file(
             repo_id=repo_id,
             path_or_fileobj=results_json.encode(),
