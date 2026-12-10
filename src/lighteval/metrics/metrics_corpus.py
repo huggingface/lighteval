@@ -184,9 +184,14 @@ class CorpusLevelPerplexityMetric(CorpusLevelComputation):
         logprobs = [i.logprobs for i in items]
         weights = [i.weights for i in items]
 
-        if self.metric_type == "perplexity":
-            return math.exp(-np.mean(logprobs))
-        if self.metric_type == "weighted_perplexity":
-            return math.exp(-sum(logprobs) / sum(weights))
         if self.metric_type == "bits_per_byte":
             return -sum(logprobs) / sum(weights) * 1 / math.log(2)
+
+        if self.metric_type == "perplexity":
+            exponent = -np.mean(logprobs)
+        else:
+            exponent = -sum(logprobs) / sum(weights)
+        try:
+            return math.exp(exponent)
+        except OverflowError:
+            return math.inf

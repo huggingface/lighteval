@@ -11,6 +11,8 @@ example of a result file](#example-of-a-result-file). The output path can be
 any [fsspec](https://filesystem-spec.readthedocs.io/en/latest/index.html)
 compliant path (local, S3, Hugging Face Hub, Google Drive, FTP, etc.).
 
+Exported results represent non-finite aggregate scores, including perplexity that exceeds the floating-point range, as `null`.
+
 To save detailed evaluation information, you can use the `--save-details`
 option. The details are saved in Parquet files at
 `{output_dir}/details/{model_name}/{timestamp}/details_{task}_{timestamp}.parquet`.
