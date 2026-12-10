@@ -367,7 +367,7 @@ class SGLangModel(LightevalModel):
             tokenized_continuations_batch = []
             tokenized_contexts_batch = []
 
-            for context, doc in zip(contexts, dataset):
+            for context, doc in zip(contexts, split):
                 tokenized_contexts, tokenized_continuations = self.tok_encode_pair(context, doc.choices, pairwise=True)
                 for tokenized_context, tokenized_continuation in zip(tokenized_contexts, tokenized_continuations):
                     inputs.append(tokenized_context + tokenized_continuation)
@@ -378,7 +378,7 @@ class SGLangModel(LightevalModel):
             outputs = self._generate(inputs, generate=False)
 
             flat_index = 0
-            for doc in dataset:
+            for doc in split:
                 # all the element generated from one doc (one element per choice)
                 outputs_doc: list[dict] = outputs[flat_index : flat_index + len(doc.choices)]
                 tokenized_continuations_doc: list[list[int]] = tokenized_continuations_batch[
@@ -402,10 +402,9 @@ class SGLangModel(LightevalModel):
                     input_top_logprobs = input_top_logprobs[: len(continuation)]
                     logprobs = input_token_logprobs[: len(continuation)]
                     bool_score = all(top[0][1] == input[1] for top, input in zip(input_top_logprobs, logprobs))
-                    logprobs = [logprob[0] for logprob in logprobs]
-                    logprobs_doc.append(logprobs)
+                    logprobs_doc.append(sum(logprob[0] for logprob in logprobs))
                     argmax_doc.append(bool_score)
-                    output_tokens_doc.append(output["text"])
+                    output_tokens_doc.append(continuation)
                     input_tokens_doc.append(context + continuation)
 
                 answer = ModelResponse(
@@ -415,6 +414,7 @@ class SGLangModel(LightevalModel):
                     argmax_logits_eq_gold=argmax_doc,
                 )
                 res.append(answer)
+                flat_index += len(doc.choices)
         return dataset.get_original_order(res)
 
     @cached(SamplingMethod.PERPLEXITY)
