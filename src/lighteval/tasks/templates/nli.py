@@ -119,8 +119,11 @@ def _nli_prompt_function_natural(
         premise = capitalize(input_data["premise"].rstrip(PUNCT))
         hypothesis = decapitalize(input_data["hypothesis"].rstrip(PUNCT))
 
+        instruction_val = input_data.get("instruction") or None
+        instruction = f"{instruction_val}\n" if instruction_val else ""
+
         query = NLI_TEMPLATE_QUERY_CF.format(
-            instruction=input_data.get("instruction", ""),
+            instruction=instruction,
             premise=premise,
             full_stop=translation_literals.full_stop,
             confirmation_word=translation_literals.confirmation_word,
@@ -153,6 +156,7 @@ def _nli_prompt_function_natural(
             query=query,
             choices=choices,
             gold_index=label,
+            instruction=instruction_val,
             unconditioned_query=unconditioned_query,
         )
 
@@ -217,7 +221,13 @@ def get_nli_prompt_function(
     # For hybrid we use inlined choices so we use the cf formulation in multichoice prompt fn
     mcq_prompt_fn = get_mcq_prompt_function(
         language,
-        {"context": "premise", "question": "hypothesis", "choices": "choices", "gold_idx": "gold_idx"},
+        {
+            "context": "premise",
+            "question": "hypothesis",
+            "choices": "choices",
+            "gold_idx": "gold_idx",
+            "instruction": "instruction",
+        },
         CFFormulation() if isinstance(formulation, HybridFormulation) else formulation,
     )
 

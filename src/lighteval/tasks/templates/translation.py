@@ -112,7 +112,7 @@ def get_translation_prompt_function(
     adapter_fn = create_adapter_from_dict(adapter)
     continuation_prompt_fn = get_continuation_prompt_function(
         Language.ENGLISH,
-        {"context": "context", "continuations": "continuations", "gold_idx": "gold_idx"},
+        {"context": "context", "continuations": "continuations", "gold_idx": "gold_idx", "instruction": "instruction"},
         formulation,
         fix_formatting=False,
     )
