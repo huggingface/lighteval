@@ -113,7 +113,9 @@ def get_copa_prompt_function(
     """
     adapter_fn = create_adapter_from_dict(adapter)
     continuation_prompt_fn = get_continuation_prompt_function(
-        language, {"context": "context", "continuations": "continuations", "gold_idx": "gold_idx"}, formulation
+        language,
+        {"context": "context", "continuations": "continuations", "gold_idx": "gold_idx", "instruction": "instruction"},
+        formulation,
     )
     translation_literals = TRANSLATION_LITERALS[language]
 

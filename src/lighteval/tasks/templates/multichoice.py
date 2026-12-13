@@ -127,7 +127,7 @@ def get_mcq_prompt_function(
 
         translation_literals = TRANSLATION_LITERALS[language]
 
-        instruction_val = mcq_input.get("instruction")
+        instruction_val = mcq_input.get("instruction") or None
         instruction = f"{instruction_val}\n" if instruction_val else ""
 
         context_val = mcq_input.get("context")

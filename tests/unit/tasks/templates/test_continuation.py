@@ -142,3 +142,136 @@ Answer:\
     assert doc.unconditioned_query == "Answer:"
     assert doc.choices == [" A", " B", " C"]
     assert doc.gold_index == [0]
+
+
+def test_template_instruction_forwarding_and_none_default():
+    """Templates preserve None when uninstructed and forward instruction cleanly to Doc and PromptManager."""
+    from lighteval.tasks.prompt_manager import PromptManager
+    from lighteval.tasks.templates.boolq import get_boolq_prompt_function
+    from lighteval.tasks.templates.copa import get_copa_prompt_function
+    from lighteval.tasks.templates.hellaswag import get_hellaswag_prompt_function
+    from lighteval.tasks.templates.nli import get_nli_prompt_function
+    from lighteval.tasks.templates.translation import get_translation_prompt_function
+
+    pm = PromptManager()
+
+    uninstructed_cont = get_continuation_prompt_function(
+        Language.ENGLISH,
+        {"context": "context", "continuations": "continuations", "gold_idx": "gold_idx"},
+        CFFormulation(),
+    )({"context": "The sun is", "continuations": ["bright", "cold"], "gold_idx": 0}, "cont")
+    assert uninstructed_cont.instruction is None
+    assert pm.prepare_prompt(uninstructed_cont) == "The sun is"
+
+    instructed_cont = get_continuation_prompt_function(
+        Language.ENGLISH,
+        {
+            "context": "context",
+            "continuations": "continuations",
+            "gold_idx": "gold_idx",
+            "instruction": "instruction",
+        },
+        CFFormulation(),
+    )(
+        {
+            "context": "The sun is",
+            "continuations": ["bright", "cold"],
+            "gold_idx": 0,
+            "instruction": "Complete the sentence:",
+        },
+        "cont",
+    )
+    assert instructed_cont.instruction == "Complete the sentence:"
+    assert pm.prepare_prompt(instructed_cont) == "Complete the sentence:\n\nThe sun is"
+
+    uninstructed_boolq = get_boolq_prompt_function(
+        Language.ENGLISH,
+        {"question": "question", "answer": "answer"},
+    )({"question": "Is the earth round?", "answer": True}, "boolq")
+    assert uninstructed_boolq.instruction is None
+    assert not pm.prepare_prompt(uninstructed_boolq).startswith("\n\n")
+
+    copa_doc = get_copa_prompt_function(
+        Language.ENGLISH,
+        {
+            "context": "context",
+            "continuations": "continuations",
+            "cause_effect": "cause_effect",
+            "gold_idx": "gold_idx",
+            "instruction": "instruction",
+        },
+    )(
+        {
+            "context": "The boy tripped.",
+            "continuations": ["He scraped his knee.", "He tied his shoes."],
+            "cause_effect": "effect",
+            "gold_idx": 0,
+            "instruction": "Select the plausible effect:",
+        },
+        "copa",
+    )
+    assert copa_doc.instruction == "Select the plausible effect:"
+    assert copa_doc.query.startswith("Select the plausible effect:\n")
+
+    hellaswag_doc = get_hellaswag_prompt_function(
+        Language.ENGLISH,
+        {
+            "ctx_a": "ctx_a",
+            "continuations": "continuations",
+            "gold_idx": "gold_idx",
+            "instruction": "instruction",
+        },
+    )(
+        {
+            "ctx_a": "A person opens a book.",
+            "continuations": ["They begin reading.", "They swim away."],
+            "gold_idx": 0,
+            "instruction": "Choose the best ending:",
+        },
+        "hellaswag",
+    )
+    assert hellaswag_doc.instruction == "Choose the best ending:"
+    assert hellaswag_doc.query.startswith("Choose the best ending:\n")
+
+    for formulation in (MCFFormulation(), CFFormulation()):
+        nli_doc = get_nli_prompt_function(
+            Language.ENGLISH,
+            {
+                "premise": "premise",
+                "hypothesis": "hypothesis",
+                "gold_idx": "gold_idx",
+                "instruction": "instruction",
+            },
+            ["entailment", "contradiction"],
+            formulation=formulation,
+        )(
+            {
+                "premise": "The dog barked loudly.",
+                "hypothesis": "An animal made noise.",
+                "gold_idx": 0,
+                "instruction": "Determine entailment:",
+            },
+            "nli",
+        )
+        assert nli_doc.instruction == "Determine entailment:"
+        assert nli_doc.query.startswith("Determine entailment:\n")
+
+    tr_doc = get_translation_prompt_function(
+        Language.ENGLISH,
+        Language.FRENCH,
+        {
+            "source_text": "source_text",
+            "target_text": "target_text",
+            "instruction": "instruction",
+        },
+        CFFormulation(),
+    )(
+        {
+            "source_text": "Good morning",
+            "target_text": ["Bonjour"],
+            "instruction": "Translate English to French:",
+        },
+        "translation",
+    )
+    assert tr_doc.instruction == "Translate English to French:"
+    assert tr_doc.query.startswith("Translate English to French:\n")

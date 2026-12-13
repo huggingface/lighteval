@@ -131,7 +131,7 @@ def get_continuation_prompt_function(
         if cont_input is None:
             return None
 
-        instruction_val = cont_input.get("instruction")
+        instruction_val = cont_input.get("instruction") or None
         instruction = f"{instruction_val}\n" if instruction_val else ""
 
         context = (
@@ -147,14 +147,14 @@ def get_continuation_prompt_function(
             for continuation in cont_input["continuations"]
         ]
 
-        return cont_input, instruction, context, continuations
+        return cont_input, instruction_val, instruction, context, continuations
 
     def prompt_fn_cf(line, task_name: str):
         prepared_prompt = prepare_prompt(line)
         if prepared_prompt is None:
             return None
 
-        cont_input, instruction, context, continuations = prepared_prompt
+        cont_input, instruction_val, instruction, context, continuations = prepared_prompt
 
         context_follows_sentence_space = punctuation_ends_sentence(context, translation_literals)
         answers = build_answers(continuations, formulation, translation_literals, context_follows_sentence_space)
@@ -169,7 +169,7 @@ def get_continuation_prompt_function(
             query=query,
             gold_index=as_list(cont_input["gold_idx"]),
             choices=answers,
-            instruction=instruction,
+            instruction=instruction_val,
             unconditioned_query="",
         )
 
@@ -178,7 +178,7 @@ def get_continuation_prompt_function(
         if prepared_prompt is None:
             return None
 
-        cont_input, instruction, context, continuations = prepared_prompt
+        cont_input, instruction_val, instruction, context, continuations = prepared_prompt
 
         options = build_choices(continuations, formulation, translation_literals)
         options = f"{options}\n" if options else ""
@@ -199,7 +199,7 @@ def get_continuation_prompt_function(
             query=query,
             gold_index=as_list(cont_input["gold_idx"]),
             choices=answers,
-            instruction=instruction,
+            instruction=instruction_val,
             unconditioned_query=f"{answer_word}{translation_literals.colon}",
         )
 
