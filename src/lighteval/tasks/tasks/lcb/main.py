@@ -77,31 +77,41 @@ def lcb_codegeneration_prompt_fn(line, task_name: str = "lcb:codegeneration") ->
 
 
 class CodegenMetric(SampleLevelComputation):
-    def compute(self, model_response: ModelResponse, doc: Doc, **kwargs) -> dict:
-        """Estimates the Pass@1 metric for the code generation task.
-        Extract the code from each prediction, Runs it for each sample and generations,
-        and computes the Pass@1 over the outputs.
-        """
-        assert doc.specific is not None, "Doc specific field is required for codegen_metric"
+    def compute(self, responses: list[ModelResponse], docs: list[Doc]) -> list[float]:
+        """Estimate pass@1 per problem, evaluating all problems in one process pool.
 
-        predictions = model_response.final_text
-        # Extract generated code snippets
-        generated_code_snippets = [[extract_code(pred) for pred in predictions]]  # noqa: F841
-        evaluation_sample = {  # noqa: F841
-            "inputs": doc.specific["inputs"],
-            "outputs": doc.specific["outputs"],
-            "fn_name": doc.specific["fn_name"],
-        }
-        # This is a list of lists because
-        evaluation_sample = [{"input_output": json.dumps(evaluation_sample)}]
+        Args:
+            responses: Model generations for each problem in input order.
+            docs: LiveCodeBench test cases paired with the model responses.
+        """
+        if not docs:
+            return []
+
+        evaluation_samples = []
+        generated_code_snippets = []
+        for doc, response in zip(docs, responses, strict=True):
+            assert doc.specific is not None, "Doc specific field is required for codegen_metric"
+            evaluation_samples.append(
+                {
+                    "input_output": json.dumps(
+                        {
+                            "inputs": doc.specific["inputs"],
+                            "outputs": doc.specific["outputs"],
+                            "fn_name": doc.specific["fn_name"],
+                        }
+                    )
+                }
+            )
+            generated_code_snippets.append([extract_code(pred) for pred in response.final_text])
 
         metrics, _ = codegen_metrics(
-            evaluation_sample,
+            evaluation_samples,
             generated_code_snippets,
-            k_list=[1],  # Only run for Pass@1
+            k_list=[1],
             num_process_evaluate=8,
         )
-        return metrics["pass@1"]
+        scores = metrics["detail"]["pass@1"]
+        return [scores[i] for i in range(len(docs))]
 
 
 lcb_codegen_metric = SampleLevelMetric(
@@ -110,7 +120,7 @@ lcb_codegen_metric = SampleLevelMetric(
     higher_is_better=True,
     sample_level_fn=CodegenMetric(),
     corpus_level_fn=np.mean,
-    batched_compute=False,
+    batched_compute=True,
 )
 
 
