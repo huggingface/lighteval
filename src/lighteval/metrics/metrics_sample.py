@@ -447,7 +447,8 @@ class MRR(SampleLevelComputation):
     def compute(self, doc: Doc, model_response: ModelResponse, **kwargs) -> float:
         """Mean reciprocal rank. Measures the quality of a ranking of choices (ordered by correctness).
 
-        Choices with the same score keep their original order, matching Recall at 1.
+        Choices with the same ranking score keep their original order. With length normalization disabled,
+        this matches the tie order of Recall at 1.
 
         Args:
             model_response (ModelResponse): The model's response containing logprobs.
