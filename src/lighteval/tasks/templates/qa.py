@@ -68,7 +68,7 @@ def get_qa_prompt_function(language: Language, adapter: Callable[[dict], QAInput
         if input_data is None:
             return None
 
-        choices = list(set(input_data["choices"]))
+        choices = list(dict.fromkeys(input_data["choices"]))
 
         return {
             **input_data,
