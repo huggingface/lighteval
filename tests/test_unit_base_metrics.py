@@ -30,7 +30,7 @@ from lighteval.metrics.dynamic_metrics import (
     NormalizedMultiChoiceProbMetric,
     ProbabilityMetric,
 )
-from lighteval.metrics.metrics_sample import ExactMatches
+from lighteval.metrics.metrics_sample import ExactMatches, PassAtK
 from lighteval.metrics.normalizations import LogProbCharNorm, helm_normalizer
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.requests import Doc
@@ -327,9 +327,17 @@ class TestBaseMetrics:
         )
         assert result[em_metric.metric_name] == 0
 
-    @pytest.mark.skip(reason="Need to understand what it does.")
     def test_pass_at_k_estimator(self):
-        assert False
+        metric = PassAtK(k=1, n=10)
+        assert metric.pass_at_k([1, 0]) == pytest.approx(0.5)
+
+    def test_pass_at_k_estimator_with_requested_sample_count(self):
+        metric = PassAtK(k=1, n=2)
+        assert metric.pass_at_k([1, 0]) == pytest.approx(0.5)
+
+    def test_pass_at_k_estimator_with_no_returned_samples(self):
+        metric = PassAtK(k=1, n=10)
+        assert metric.pass_at_k([]) == 0.0
 
     @pytest.mark.skip(reason="Using nltk metric function, no need to test.")
     def test_f1_score_quasi(self):
