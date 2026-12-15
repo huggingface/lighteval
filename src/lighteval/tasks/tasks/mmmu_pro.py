@@ -40,17 +40,18 @@ def mmmu_pro_prompt(line, task_name: str = None):
     formatted_choices = "\n".join(choices)
     prompt_text = f"\n{question}\n{formatted_choices}"
 
-    image_order = []
-    for num in re.findall(r"<image\s+(\d+)>", prompt_text):
-        num = int(num)
-        if num not in image_order:
-            image_order.append(num)
-    images = [line[f"image_{i}"].convert("RGB") for i in image_order]
+    image_ref = re.compile(r"<image\s+(\d+)>")
+    image_ids = dict.fromkeys(int(num) for num in image_ref.findall(prompt_text))
+    image_positions = {image_id: position for position, image_id in enumerate(image_ids, start=1)}
+    images = [line[f"image_{image_id}"].convert("RGB") for image_id in image_positions]
 
     gold_index = string.ascii_uppercase.index(answer)
 
-    prompt_text = re.sub(r"<image\s+(\d+)>", "[image \\1]", prompt_text)
-    choices = [re.sub(r"<image\s+(\d+)>", "[image \\1]", choice) for choice in choices]
+    def format_image_ref(match: re.Match[str]) -> str:
+        return f"[image {image_positions[int(match.group(1))]}]"
+
+    prompt_text = image_ref.sub(format_image_ref, prompt_text)
+    choices = [image_ref.sub(format_image_ref, choice) for choice in choices]
 
     return Doc(
         task_name=task_name,
