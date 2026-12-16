@@ -22,6 +22,7 @@
 
 import logging
 import os
+from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
 from typing import Dict, Optional, Tuple, Union
@@ -774,15 +775,13 @@ class TransformersModel(LightevalModel):
         num_samples: int = 1,
         generate: bool = True,
     ) -> Dict[str, ModelResponse]:
-        # Compute model generation
-        self.model.generation_config.use_cuda_graph = False  # Disable CUDA graph for batch generation
-        self.model.generation_config.max_batch_tokens = 256  # Disable CUDA graph for batch generation
-        # self.model.generation_config.do_sample = False  # Disable CUDA graph for batch generation
-        batch_outputs = self.model.generate_batch(
-            inputs=inputs,
-            generation_config=self.model.generation_config,
-            # You can pass request-specific overrides here, e.g., max_new_tokens=100
-        )
+        generation_config = deepcopy(self.model.generation_config)
+        generation_config.use_cuda_graph = False
+        generation_config.max_batch_tokens = 256
+        if max_new_tokens is not None:
+            generation_config.max_new_tokens = max_new_tokens
+
+        batch_outputs = self.model.generate_batch(inputs=inputs, generation_config=generation_config)
 
         return batch_outputs
 
