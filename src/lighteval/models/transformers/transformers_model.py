@@ -1256,30 +1256,24 @@ class MultiTokenEOSCriteria(transformers.StoppingCriteria):
         batch: Batch = None,
         input_ids_shape: Tuple[int, int] = None,
     ):
-        if batch is not None:
-            initial_decoder_input_length = batch.input_ids.shape[1]
-            batch_size = batch.input_ids.shape[0]
-        else:
-            initial_decoder_input_length = input_ids_shape[1]
-            batch_size = input_ids_shape[0]
-
-        self.initial_decoder_input_length = initial_decoder_input_length
-        self.done_tracker = [False] * batch_size
+        shape = batch.input_ids.shape if batch is not None else input_ids_shape
+        self.initial_decoder_input_length = shape[1]
         self.sequence = sequence
         self.sequence_ids = tokenizer.encode(sequence, add_special_tokens=False)
         self.sequence_id_len = len(self.sequence_ids)
         self.tokenizer = tokenizer
 
-    def __call__(self, input_ids, scores, **kwargs) -> bool:
+    def __call__(self, input_ids, scores, **kwargs) -> torch.BoolTensor:
         # For efficiency, we compare the last n tokens where n is the number of tokens in the stop_sequence
         lookback_ids_batch = input_ids[:, self.initial_decoder_input_length :][:, -self.sequence_id_len :]
 
         lookback_tokens_batch = self.tokenizer.batch_decode(lookback_ids_batch)
 
-        for i, done in enumerate(self.done_tracker):
-            if not done:
-                self.done_tracker[i] = self.sequence in lookback_tokens_batch[i]
-        return False not in self.done_tracker
+        # Transformers combines criteria and tracks finished sequences per row.
+        # The generated batch can have more rows than the input prompts.
+        return torch.tensor(
+            [self.sequence in tokens for tokens in lookback_tokens_batch], dtype=torch.bool, device=input_ids.device
+        )
 
 
 def stop_sequences_criteria(
