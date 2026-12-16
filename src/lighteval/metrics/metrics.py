@@ -501,7 +501,7 @@ class Metrics(Enum):
         sample_level_fn=PerplexityPreparator("words"),
         category=SamplingMethod.PERPLEXITY,
         corpus_level_fn=CorpusLevelPerplexityMetric("perplexity"),
-        higher_is_better=True,
+        higher_is_better=False,
     )
     recall_at_k = SampleLevelMetric(
         metric_name="recall",
