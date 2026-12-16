@@ -825,7 +825,11 @@ class BLEU(SampleLevelComputation):
         """
         import nltk
 
-        nltk.download("punkt_tab")
+        try:
+            nltk.data.find("tokenizers/punkt_tab/english/")
+        except LookupError:
+            nltk.download("punkt_tab")
+
         golds = doc.get_golds()
         predictions = model_response.final_text
         return np.mean([self._bleu_score(golds, p) for p in predictions])
