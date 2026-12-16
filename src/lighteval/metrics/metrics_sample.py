@@ -28,9 +28,9 @@ import inspect
 import logging
 import os
 from abc import ABC, abstractmethod
+from collections import Counter
 from typing import Callable, Literal, Union
 
-import nltk
 import numpy as np
 from huggingface_hub import HfApi
 from nltk.metrics.distance import edit_distance
@@ -230,14 +230,20 @@ class F1_score(SampleLevelComputation):
         if self.normalize_pred:
             pred = self.normalize_pred(pred)
 
-        gold_bow = set(gold.split())
-        pred_bow = set(pred.split())
-
-        ret = nltk.scores.f_measure(gold_bow, pred_bow)
-
-        if ret is None:
+        # Token F1 counts token occurrences, not distinct tokens: a set would
+        # make "red red red blue" against "red blue" score a perfect 1.0.
+        gold_tokens = gold.split()
+        pred_tokens = pred.split()
+        if not gold_tokens or not pred_tokens:
             return 0.0
-        return ret
+
+        num_same = sum((Counter(gold_tokens) & Counter(pred_tokens)).values())
+        if num_same == 0:
+            return 0.0
+
+        precision = num_same / len(pred_tokens)
+        recall = num_same / len(gold_tokens)
+        return 2 * precision * recall / (precision + recall)
 
 
 class LoglikelihoodAcc(SampleLevelComputation):
