@@ -137,12 +137,15 @@ class InferenceProvidersClient(LightevalModel):
         # Initialize cache for tokenization and predictions
         self._cache = SampleCache(config)
 
-    async def __call_api(self, prompt: List[dict], num_samples: int) -> Optional[ChatCompletionOutput]:
+    async def __call_api(
+        self, prompt: List[dict], num_samples: int, generation_options: dict
+    ) -> Optional[ChatCompletionOutput]:
         """Make API call with exponential backoff retry logic.
 
         Args:
             prompt: List of message dictionaries for chat completion
             num_samples: Number of completions to generate
+            generation_options: Resolved generation parameters for this batch
 
         Returns:
             API response or None if all retries failed
@@ -154,7 +157,7 @@ class InferenceProvidersClient(LightevalModel):
                     "messages": prompt,
                     "n": num_samples,
                 }
-                kwargs.update(self.generation_parameters.to_inference_providers_dict())
+                kwargs.update(generation_options)
                 if kwargs.get("temperature") == 0.0 and num_samples > 1:
                     raise ValueError(
                         "Temperature is set to 0.0, but num_samples > 1. "
@@ -176,6 +179,7 @@ class InferenceProvidersClient(LightevalModel):
         self,
         prompts,
         num_samples: int | list[int],
+        generation_options: dict,
     ):
         results = []
 
@@ -189,7 +193,7 @@ class InferenceProvidersClient(LightevalModel):
 
         async def bounded_api_call(prompt, num_samples):
             async with semaphore:
-                return await self.__call_api(prompt, num_samples)
+                return await self.__call_api(prompt, num_samples, generation_options)
 
         tasks = [bounded_api_call(prompt, num_samples) for prompt, num_samples in zip(prompts, num_sampless)]
         results = await async_tqdm.gather(*tasks)
@@ -223,9 +227,14 @@ class InferenceProvidersClient(LightevalModel):
             disable=False,  # self.disable_tqdm,
         ):
             contexts = [self.prompt_manager.prepare_prompt_api(doc) for doc in split]
-            num_samples = split[0].num_samples
+            task_options = split[0]
+            generation_options = self.generation_parameters.to_inference_providers_dict()
+            if task_options.generation_size is not None and task_options.generation_size > 0:
+                generation_options.setdefault("max_tokens", task_options.generation_size)
+            if task_options.stop_sequences:
+                generation_options.setdefault("stop", task_options.stop_sequences)
 
-            responses = asyncio.run(self.__call_api_parallel(contexts, num_samples))
+            responses = asyncio.run(self.__call_api_parallel(contexts, task_options.num_samples, generation_options))
 
             for response, context in zip(responses, contexts):
                 result: list[str] = [choice.message.content for choice in response.choices]
