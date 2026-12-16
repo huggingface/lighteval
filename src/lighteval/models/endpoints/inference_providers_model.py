@@ -161,6 +161,8 @@ class InferenceProvidersClient(LightevalModel):
                         "This is not supported by the inference providers API."
                     )
                 response: ChatCompletionOutput = await self.client.chat.completions.create(**kwargs)
+                if not response.choices:
+                    raise ValueError("Inference Providers returned a completion without choices.")
                 return response
             except Exception as e:
                 wait_time = min(64, self.API_RETRY_SLEEP * (2**attempt))  # Exponential backoff with max 64s
@@ -228,11 +230,8 @@ class InferenceProvidersClient(LightevalModel):
             responses = asyncio.run(self.__call_api_parallel(contexts, num_samples))
 
             for response, context in zip(responses, contexts):
-                result: list[str] = [choice.message.content for choice in response.choices]
-
                 cur_response = ModelResponse(
-                    # In empty responses, the model should return an empty string instead of None
-                    text=result if result[0] else [""],
+                    text=[choice.message.content or "" for choice in response.choices],
                     input=context,
                 )
                 results.append(cur_response)
