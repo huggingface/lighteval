@@ -24,7 +24,9 @@ import json
 import numbers
 import os
 
+import nltk
 import pytest
+import sacrebleu
 
 from lighteval.metrics import apply_metric
 from lighteval.metrics.metrics import Metrics
@@ -39,6 +41,18 @@ from lighteval.utils.utils import as_list
 
 
 PATH_TO_HARNESS_METRICS = os.path.join(os.path.dirname(__file__), "reference_scores/harness_metrics.json")
+
+
+def test_corpus_bleu_scores_local_text_without_nltk_download(monkeypatch):
+    def reject_download(*args, **kwargs):
+        pytest.fail("SacreBLEU with supplied references should not download NLTK data")
+
+    monkeypatch.setattr(nltk, "download", reject_download)
+    predictions = ["This is the first sentence.", "The second sentence is slightly different."]
+    references = ["This is the first sentence.", "The second sentence is entirely different."]
+    corpus = [GenerativeCorpusMetricInput(golds=[gold], preds=[pred]) for gold, pred in zip(references, predictions)]
+    score = Metrics.bleu.value.get_corpus_aggregations()["bleu"](corpus)
+    assert score == pytest.approx(sacrebleu.BLEU().corpus_score(predictions, [references]).score)
 
 
 def approx_equal(result, reference, rel: float = 1e-8) -> bool:
