@@ -61,6 +61,28 @@ class TestCaching(unittest.TestCase):
             self.docs.append(doc)
             self.model_responses.append(model_resp)
 
+    def test_cache_appends_samples_across_restarts(self):
+        from lighteval.models.dummy.dummy_model import DummyModelConfig
+
+        sampling_method = SamplingMethod.LOGPROBS
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config = DummyModelConfig(model_name="cache-test", cache_dir=temp_dir)
+            cache = SampleCache(config)
+            task_id = cache.get_task_id(self.task_name, sampling_method)
+            cache.cache_samples(self.docs[:2], self.model_responses[:2], [task_id], sampling_method)
+
+            cache = SampleCache(config)
+            uncached, cached_tasks = cache.get_samples_to_process_and_cache(self.docs, sampling_method)
+            assert uncached == [self.docs[2]]
+            assert cached_tasks == {task_id}
+            tensor_response = ModelResponse(
+                **{**asdict(self.model_responses[2]), "input_tokens": torch.tensor([1, 2, 3, 4])}
+            )
+            cache.cache_samples(uncached, [tensor_response], [task_id], sampling_method)
+
+            responses = cache.get_samples_from_cache(self.docs[::-1], [task_id], sampling_method)
+            assert responses == self.model_responses[::-1]
+
     def test_cache_directory_structure(self):
         """Test that cache directories are created correctly."""
         from lighteval.models.dummy.dummy_model import DummyModelConfig

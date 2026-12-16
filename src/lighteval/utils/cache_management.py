@@ -30,7 +30,9 @@ from pathlib import Path
 from typing import Callable, List, Set, Tuple, Union
 
 import pandas as pd
-from datasets import Dataset, load_dataset
+import pyarrow.parquet as pq
+from datasets.features.features import cast_to_python_objects
+from pyarrow import Table
 
 from lighteval.models.abstract_model import ModelConfig
 from lighteval.models.model_output import ModelResponse
@@ -62,7 +64,7 @@ class TaskID:
 
 
 class SampleCache:
-    """Disk-based cache for sample evaluation results using HuggingFace datasets.
+    """Disk-based Parquet cache for sample evaluation results.
     The model hash is a hash of the model config, to make sure we rerun the eval if any parameter changes
     (generation param, model version, etc).
 
@@ -118,9 +120,9 @@ class SampleCache:
                 sampling_method = SamplingMethod[cache_file.stem]  # removes the file extension
                 task_id = TaskID(task_name, task_hash, sampling_method)
 
-                full_dataset = load_dataset("parquet", data_files=str(cache_file), split="train")
+                rows = pq.read_table(cache_file, partitioning=None).to_pylist()
                 sample_ids = []
-                for row in full_dataset:
+                for row in rows:
                     try:
                         # We only save indices of correctly formatted samples, though this means we need to load each at least once
                         self._load_sample(row)
@@ -285,8 +287,8 @@ class SampleCache:
                 continue
             cache_file = self.get_cache_path(task_id)
             try:
-                dataset = load_dataset("parquet", data_files=str(cache_file), split="train")
-                dataset_df = dataset.to_pandas().set_index("sample_id")
+                table = pq.read_table(cache_file, partitioning=None)
+                dataset_df = table.to_pandas().set_index("sample_id")
                 task_datasets[task_id] = dataset_df
             except Exception as e:
                 logger.warning(f"Error loading prediction cache for {str(task_id)}: {e}")
@@ -333,8 +335,7 @@ class SampleCache:
             existing_samples = {}
             if cache_file.exists():
                 try:
-                    existing_dataset = load_dataset("parquet", data_files=str(cache_file), split="train")
-                    existing_data = existing_dataset.to_list()
+                    existing_data = pq.read_table(cache_file, partitioning=None).to_pylist()
                 except KeyError:
                     logger.info(f"No data was cached for {str(task_id)}")
                 except Exception as e:
@@ -351,9 +352,9 @@ class SampleCache:
             new_data = [row for row in task_data if (row["sample_id"], sampling_method) not in existing_samples]
             all_samples = existing_data + new_data
 
-            # Save updated dataset
-            dataset = Dataset.from_list(all_samples)
-            dataset.to_parquet(str(cache_file))
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            rows = cast_to_python_objects(all_samples, only_1d_for_numpy=True, optimize_list_casting=False)
+            pq.write_table(Table.from_pylist(rows), cache_file)
 
             logger.info(f"Cached {len(all_samples)} samples of {str(task_id)} at {str(cache_file)}.")
 
