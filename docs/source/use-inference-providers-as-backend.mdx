@@ -42,6 +42,8 @@ model_parameters:
 By default, inference requests are billed to your personal account.
 Optionally, you can charge them to an organization by setting `org_to_bill="<your_org_name>"` (requires being a member of that organization).
 
+With `huggingface_hub` 1.0 or later, configure proxies with the `HTTP_PROXY` and `HTTPS_PROXY` environment variables. If you used the YAML `proxies` setting with Hub 0.x, remove it when you upgrade.
+
 ## Supported Providers
 
 Hugging Face Inference Providers supports a wide range of LLM providers see the [Inference Providers documentation](https://huggingface.co/docs/inference-providers/en/index) for the complete list.

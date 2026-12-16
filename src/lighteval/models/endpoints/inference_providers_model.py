@@ -22,6 +22,7 @@
 
 import asyncio
 import logging
+from inspect import signature
 from typing import Any, List, Optional
 
 from huggingface_hub import AsyncInferenceClient, ChatCompletionOutput
@@ -55,7 +56,8 @@ class InferenceProvidersModelConfig(ModelConfig):
         timeout (int | None):
             Request timeout in seconds. If None, uses provider default.
         proxies (Any | None):
-            Proxy configuration for requests. Can be a dict or proxy URL string.
+            Legacy per-client proxy configuration for huggingface_hub 0.x.
+            With huggingface_hub 1.0 and later, use HTTP_PROXY and HTTPS_PROXY.
         org_to_bill (str | None):
             Organization to bill for API usage. If None, bills the user's account.
         parallel_calls_count (NonNegativeInt):
@@ -118,11 +120,20 @@ class InferenceProvidersClient(LightevalModel):
         self.pairwise_tokenization = False
         self.parallel_calls_count = config.parallel_calls_count
 
+        proxy_options = {}
+        if config.proxies is not None:
+            if "proxies" not in signature(AsyncInferenceClient).parameters:
+                raise ValueError(
+                    "The installed huggingface_hub does not support the Inference Providers 'proxies' setting. "
+                    "Remove 'proxies' from the model configuration and set HTTP_PROXY and HTTPS_PROXY as needed."
+                )
+            proxy_options["proxies"] = config.proxies
+
         self.client = AsyncInferenceClient(
             provider=self.provider,
             timeout=config.timeout,
-            proxies=config.proxies,
             bill_to=config.org_to_bill,
+            **proxy_options,
         )
         try:
             self._tokenizer = AutoTokenizer.from_pretrained(self.model_name)
