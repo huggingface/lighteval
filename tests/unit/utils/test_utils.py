@@ -22,7 +22,7 @@
 
 import unittest
 
-from lighteval.utils.utils import remove_reasoning_tags
+from lighteval.utils.utils import clean_s3_links, remove_reasoning_tags
 
 
 class TestRemoveReasoningTags(unittest.TestCase):
@@ -61,3 +61,14 @@ class TestRemoveReasoningTags(unittest.TestCase):
         tag_pairs = [("<think>", "</think>")]
         result = remove_reasoning_tags(text, tag_pairs)
         self.assertEqual(result, "<think> Reasoning section. Answer section")
+
+
+class TestCleanS3Links(unittest.TestCase):
+    def test_bucket_only_uri(self):
+        result = clean_s3_links("s3://my-bucket")
+        self.assertIn("https://s3.console.aws.amazon.com/s3/buckets/my-bucket", result)
+        self.assertNotIn("prefix=", result)
+
+    def test_uri_with_prefix(self):
+        result = clean_s3_links("s3://my-bucket/models/gpt2")
+        self.assertIn("?prefix=models/gpt2/", result)
