@@ -89,7 +89,9 @@ med_paragraph_simplification = LightevalTaskConfig(
     hf_repo="lighteval/med_paragraph_simplification",
     hf_subset="default",
     hf_avail_splits=["train", "test", "validation"],
-    evaluation_splits=["validation", "test"],
+    # The Hub `test` split stores a copy of the input in `answer` (see #1529), so only
+    # `validation` has real references until the test split is rebuilt from `test.target`.
+    evaluation_splits=["validation"],
     few_shots_split=None,
     few_shots_select=None,
     generation_size=512,
@@ -97,7 +99,7 @@ med_paragraph_simplification = LightevalTaskConfig(
         Metrics.exact_match,
     ],
     stop_sequence=["\n"],
-    version=0,
+    version=1,
 )
 
 
