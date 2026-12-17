@@ -83,10 +83,12 @@ def clean_s3_links(value: str) -> str:
         >>> clean_s3_links("s3://my-bucket/models/gpt2")
         '<a href="https://s3.console.aws.amazon.com/s3/buckets/my-bucket?prefix=models/gpt2/" target="_blank"> s3://my-bucket/models/gpt2 </a>'
     """
-    s3_bucket, s3_prefix = str(value).replace("s3://", "").split("/", maxsplit=1)
-    if not s3_prefix.endswith("/"):
-        s3_prefix += "/"
-    link_str = f"https://s3.console.aws.amazon.com/s3/buckets/{s3_bucket}?prefix={s3_prefix}"
+    s3_bucket, _, s3_prefix = str(value).replace("s3://", "").partition("/")
+    link_str = f"https://s3.console.aws.amazon.com/s3/buckets/{s3_bucket}"
+    if s3_prefix:
+        if not s3_prefix.endswith("/"):
+            s3_prefix += "/"
+        link_str += f"?prefix={s3_prefix}"
     value = f'<a href="{link_str}" target="_blank"> {value} </a>'
     return value
 
