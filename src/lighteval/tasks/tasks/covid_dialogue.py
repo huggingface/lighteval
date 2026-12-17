@@ -53,13 +53,15 @@ covid_dialogue = LightevalTaskConfig(
     hf_repo="lighteval/covid_dialogue",
     hf_subset="default",
     hf_avail_splits=["train", "test", "validation"],
-    evaluation_splits=["validation", "test"],
+    # The Hub `test` split stores a copy of the input in `answer` (see #1529), so only
+    # `validation` has real references until the test split is rebuilt from `test.target`.
+    evaluation_splits=["validation"],
     few_shots_split=None,
     few_shots_select=None,
     generation_size=128,
     metrics=[Metrics.exact_match],
     stop_sequence=["\n"],
-    version=0,
+    version=1,
     sample_fields=record_to_sample,
     solver=[system_message(PROMPT), generate(cache=True)],
     scorer=model_graded_fact(),
