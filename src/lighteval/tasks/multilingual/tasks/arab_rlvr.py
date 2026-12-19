@@ -1,18 +1,20 @@
 """
 name:
-ArabRLVR-Test
+MizanBench / ArabRLVR-Test (v1.1)
 
 dataset:
-Rahimiqbal/ArabRLVR-Test
+MizanBench/ArabRLVR-Test
 
 abstract:
-ArabRLVR-Test is a 160-item zero-leakage procedural Arabic and Sovereign Saudi
-reasoning benchmark spanning 8 deterministically verified domains: Saudi Qudrat
-quantitative reasoning, number theory, combinatorics, Saudi ZATCA VAT/RETT,
-Saudi Labor Law Art. 84-85 / Mirath / Zakat, Z3-verified optimization, Eastern
-Abjad orthography, and multi-constraint Arabic IFEval. All items are scored via
-exact zero-float rational arithmetic or deterministic constraint checks without
-LLM-as-a-judge.
+MizanBench (ArabRLVR-Test v1.1) is a 220-item zero-leakage procedural Arabic
+and Pan-GCC statutory reasoning benchmark spanning 11 deterministically verified
+domains: Saudi Qudrat quantitative reasoning, number theory, combinatorics,
+Saudi ZATCA VAT/RETT, Saudi Labor Law Art. 84-85 / Mirath / Zakat, Z3-verified
+optimization, Eastern Abjad orthography, multi-constraint Arabic IFEval, UAE
+Corporate Tax (Decree-Law 47) & 5% VAT, UAE Labor Law EOSB (Decree-Law 33),
+and Qatar Labor Law No. 14 & QFC finance. All items are scored strictly on
+visible output outside <think> blocks via exact zero-float rational arithmetic
+or deterministic constraint checks without LLM-as-a-judge.
 
 languages:
 arabic
@@ -21,7 +23,7 @@ tags:
 arabic, math, multilingual, reasoning
 
 paper:
-https://github.com/abdulrahimiqbal/arab-rlvr
+https://doi.org/10.5281/zenodo.25425557
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from lighteval.tasks.lighteval_task import LightevalTaskConfig
 from lighteval.tasks.requests import Doc, SamplingMethod
 
 
-ARAB_RLVR_REPO = "Rahimiqbal/ArabRLVR-Test"
+ARAB_RLVR_REPO = "MizanBench/ArabRLVR-Test"
 
 ARAB_RLVR_DOMAINS: tuple[str, ...] = (
     "qudrat_multi_step",
@@ -50,6 +52,9 @@ ARAB_RLVR_DOMAINS: tuple[str, ...] = (
     "z3_optimization",
     "arabic_orthography_abjad",
     "arabic_ifeval_constraints",
+    "uae_corporate_tax_vat",
+    "uae_labor_eosb",
+    "qatar_labor_finance",
 )
 
 _ARABIC_DIGITS = str.maketrans(
@@ -85,9 +90,19 @@ def _normalize_num_str(text: str) -> str:
     return text.translate(_ARABIC_DIGITS).strip()
 
 
+def _strip_think_blocks(raw_response: str) -> str:
+    """Return strictly visible output outside <think>...</think> blocks; unclosed <think> yields empty string."""
+    text = raw_response.strip()
+    if "<think>" not in text.lower():
+        return text
+    if "</think>" not in text.lower():
+        return ""
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I).strip()
+
+
 def _extract_final_answer(raw_response: str) -> str:
     """Extract the final answer from FINAL_ANSWER:, \\boxed{}, Arabic markers, or trailing numbers."""
-    text = raw_response.strip()
+    text = _strip_think_blocks(raw_response)
     if not text:
         return ""
 
@@ -182,7 +197,7 @@ def _check_structure_constraints(text: str, constraints: dict[str, Any]) -> bool
 
 def _verify_ifeval_constraints(raw_response: str, constraints_json: str) -> bool:
     """Deterministic multi-constraint verifier for Arabic instruction-following prompts."""
-    text = raw_response.strip()
+    text = _strip_think_blocks(raw_response)
     if not text:
         return False
     constraints = json.loads(constraints_json)
@@ -194,7 +209,7 @@ def _verify_ifeval_constraints(raw_response: str, constraints_json: str) -> bool
 
 
 def arab_rlvr_prompt_fn(line: dict[str, Any], task_name: str | None = None) -> Doc:
-    """Convert a Rahimiqbal/ArabRLVR-Test row into a Lighteval Doc."""
+    """Convert a MizanBench/ArabRLVR-Test row into a Lighteval Doc."""
     return Doc(
         task_name=task_name,
         query=str(line["prompt"]),

@@ -49,8 +49,13 @@ def test_arab_rlvr_exact_rational_verifier():
     assert _verify_exact_rational("الناتج:\nFINAL_ANSWER: ٣٨١٥٠", "38150")
     assert _verify_exact_rational(r"FINAL_ANSWER: \dfrac{3}{8}", "3/8")
     assert _verify_exact_rational(r"الإجابة \boxed{120000}", "120000")
+    assert _verify_exact_rational("<think>نحسب الضريبة</think>\nFINAL_ANSWER: 2520", "2520")
+    assert not _verify_exact_rational("<think>FINAL_ANSWER: 2520", "2520")
     assert not _verify_exact_rational("FINAL_ANSWER: 38149", "38150")
     assert not _verify_exact_rational("", "10")
+    assert "uae_corporate_tax_vat" in ARAB_RLVR_DOMAINS
+    assert "uae_labor_eosb" in ARAB_RLVR_DOMAINS
+    assert "qatar_labor_finance" in ARAB_RLVR_DOMAINS
 
 
 def test_arab_rlvr_ifeval_verifier():
