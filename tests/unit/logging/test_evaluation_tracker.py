@@ -97,7 +97,7 @@ class TestLogging:
         monkeypatch.setattr("lighteval.logging.info_loggers.xxhash.xxh64", bytes_only_xxh64)
 
         details_logger = DetailsLogger()
-        query = "xxhash 兼容性测试 🧪"
+        query = "Café ☕"
         model_response = ModelResponse(input_tokens=[1, 2], output_tokens=[[3, 4]])
         details_logger.log(
             task_name="test|xxhash",
@@ -107,10 +107,12 @@ class TestLogging:
         )
         details_logger.aggregate()
 
-        sample_hash = details_logger.hashes["test|xxhash"][0]
-        assert sample_hash.example == original_xxh64(query.encode("utf-8")).hexdigest()
-        assert details_logger.compiled_hashes["test|xxhash"].hash_examples
-        assert details_logger.compiled_details_over_all_tasks.hashes
+        sample_hash = original_xxh64(query.encode("utf-8")).hexdigest()
+        task_hash = original_xxh64(sample_hash.encode("utf-8")).hexdigest()
+        overall_hash = original_xxh64(task_hash.encode("utf-8")).hexdigest()
+        assert details_logger.hashes["test|xxhash"][0].example == sample_hash
+        assert details_logger.compiled_hashes["test|xxhash"].hash_examples == task_hash
+        assert details_logger.compiled_details_over_all_tasks.hashes["hash_examples"] == overall_hash
 
     def test_results_logging(self, mock_evaluation_tracker: EvaluationTracker):
         task_metrics = {
