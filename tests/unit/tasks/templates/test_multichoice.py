@@ -21,6 +21,7 @@
 # SOFTWARE.
 
 from lighteval.tasks.templates.multichoice import get_mcq_prompt_function
+from lighteval.tasks.templates.utils.translation_literals import TRANSLATION_LITERALS
 from lighteval.tasks.templates.utils.formulation import CFFormulation, MCFFormulation
 from lighteval.utils.language import Language
 
@@ -186,3 +187,39 @@ Question: What is the capital of France?
 Answer:\
 """
     )
+
+
+def test_yoruba_literals_are_complete():
+    literals = TRANSLATION_LITERALS[Language.YORUBA]
+
+    assert literals.question_word
+    assert literals.answer
+    assert literals.confirmation_word
+    assert literals.yes
+    assert literals.no
+    assert literals.also
+    assert literals.cause_word
+    assert literals.effect_word
+    assert literals.true
+    assert literals.false
+    assert literals.neither
+    assert literals.or_word
+    assert literals.and_word
+
+
+def test_yoruba_multichoice_prompt():
+    prompt_fn = get_mcq_prompt_function(
+        Language.YORUBA,
+        {"question": "question", "choices": "choices", "gold_idx": "gold_idx"},
+        MCFFormulation(),
+    )
+    test_input = {
+        "question": "Kí ni olú ìlú Nàìjíríà?",
+        "choices": ["Èkó", "Àbújá"],
+        "gold_idx": 1,
+    }
+
+    doc = prompt_fn(test_input, "test_task")
+
+    assert "Ìbéèrè:" in doc.query
+    assert doc.unconditioned_query == "Ìdáhùn:"
