@@ -380,13 +380,11 @@ class SGLangModel(LightevalModel):
             flat_index = 0
             for doc in dataset:
                 # all the element generated from one doc (one element per choice)
-                outputs_doc: list[dict] = outputs[flat_index : flat_index + len(doc.choices)]
-                tokenized_continuations_doc: list[list[int]] = tokenized_continuations_batch[
-                    flat_index : flat_index + len(doc.choices)
-                ]
-                tokenized_contexts_doc: list[list[int]] = tokenized_contexts_batch[
-                    flat_index : flat_index + len(doc.choices)
-                ]
+                next_index = flat_index + len(doc.choices)
+                outputs_doc = outputs[flat_index:next_index]
+                tokenized_continuations_doc = tokenized_continuations_batch[flat_index:next_index]
+                tokenized_contexts_doc = tokenized_contexts_batch[flat_index:next_index]
+                flat_index = next_index
                 logprobs_doc = []
                 argmax_doc = []
                 output_tokens_doc = []
