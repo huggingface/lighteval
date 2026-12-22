@@ -589,8 +589,12 @@ class ROUGE(SampleLevelComputation):
         from rouge_score import scoring
 
         aggregator = scoring.BootstrapAggregator()
-        for g, p in zip(golds, predictions):
-            aggregator.add_scores(self.scorer.score(g, p))
+        if self.multiple_golds:
+            for prediction in predictions:
+                aggregator.add_scores(self.scorer.score_multi(golds, prediction))
+        else:
+            for gold, prediction in zip(golds, predictions):
+                aggregator.add_scores(self.scorer.score(gold, prediction))
         result = aggregator.aggregate()
         return {method: result[method].mid.fmeasure * 100 for method in self.methods}
 
