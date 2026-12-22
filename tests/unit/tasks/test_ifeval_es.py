@@ -72,7 +72,7 @@ CASES = {
 @pytest.fixture(autouse=True)
 def isolated_randomness(monkeypatch):
     if is_package_available("langdetect"):
-        monkeypatch.setattr(langdetect.DetectorFactory, "seed", None)
+        monkeypatch.setattr(langdetect.DetectorFactory, "seed", 0)
     state = random.getstate()
     random.seed(0)
     try:
@@ -96,6 +96,8 @@ def test_strict_checks(suffix):
         "change_case:capital_word_frequency",
     }:
         pytest.importorskip("es_core_news_sm")
+    if suffix == "length_constraints:number_sentences":
+        pytest.importorskip("xx_sent_ud_sm")
     kwargs, good, bad = CASES[suffix]
     rule = "es:" + suffix
     assert evaluate(ifeval_es, [rule], [kwargs], good)["inst_level_strict_acc"] == [True]
@@ -146,12 +148,22 @@ def test_rebuilds_checkers_between_passes():
     assert params["letter"] == "#"
 
 
-def test_private_language_seed(monkeypatch):
+@pytest.mark.parametrize("seed", [None, 0, 1])
+def test_language_detection_uses_caller_settings(monkeypatch, seed):
     pytest.importorskip("langdetect")
-    assert all(es.matches_language("la plaza", "es") for _ in range(10))
-    assert langdetect.DetectorFactory.seed is None
-    monkeypatch.setattr(langdetect.DetectorFactory, "seed", 1)
-    assert not es.matches_language("la plaza", "es")
+    monkeypatch.setattr(langdetect.DetectorFactory, "seed", seed)
+    observed = []
+
+    def detect(text):
+        observed.append((text, langdetect.DetectorFactory.seed))
+        return "es"
+
+    monkeypatch.setattr(langdetect, "detect", detect)
+    for task, prefix in ((ifeval, ""), (ifeval_fr_task, ""), (ifeval_es, "es:")):
+        result = evaluate(task, [prefix + "language:response_language"], [{"language": "es"}], TEXT)
+        assert result["prompt_level_strict_acc"] and result["prompt_level_loose_acc"]
+        assert langdetect.DetectorFactory.seed == seed
+    assert observed == [(TEXT, seed)] * 6
 
 
 def test_shared_json_parser():
@@ -181,7 +193,6 @@ def test_language_errors(monkeypatch, seed):
     def fail(*args):
         raise langdetect.LangDetectException(ErrorCode.FileLoadError, "broken profiles")
 
-    monkeypatch.setattr(es, "_default_language_factory", fail)
     monkeypatch.setattr(langdetect, "detect", fail)
     with pytest.raises(langdetect.LangDetectException, match="broken profiles"):
         es.matches_language(TEXT, "es")

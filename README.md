@@ -121,7 +121,7 @@ Use `ifeval-es` with `--load-tasks-multilingual` on the native generation backen
 
 The multilingual registry uses the data files from `langcodes[data]`. Only word, uppercase-word and sentence counts need spaCy. The command above checks that both pipelines load before you start an evaluation. During scoring, identical texts share a spaCy analysis within a response.
 
-The scorer builds fresh checkers for the loose pass. For rows 1122 and 1129, the reference draws replacement letters. Match the Python random seed and processing order when comparing runs. Language detection defaults to a private seed of 0 unless you set `langdetect.DetectorFactory.seed`. With `langdetect` 1.0.9, three target languages lack profiles (Galician, Basque and Serbian). As in the reference, undetectable text passes the language check. Installation errors propagate. The shared JSON checker can raise `RecursionError` on extremely deep inputs.
+The scorer builds fresh checkers for the loose pass. For rows 1122 and 1129, the reference draws replacement letters. Match the Python random seed and processing order when comparing runs. Like English and French IFEval, the task uses `langdetect.detect` with the caller’s settings. For reproducible comparisons, set `langdetect.DetectorFactory.seed` to the same integer in each process. Without a seed, results for short text can vary. With `langdetect` 1.0.9, three target languages lack profiles (Galician, Basque and Serbian). Undetectable text passes the language check, as in the reference. The Spanish task propagates language profile loading errors so a broken installation cannot earn credit. The shared JSON checker can raise `RecursionError` on extremely deep inputs.
 
 ## 🚀 Quickstart
 

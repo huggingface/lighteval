@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Adapted from EleutherAI/lm-evaluation-harness at 65a25f43a712bceced763bcb2a1e31e16936253f,
 # lm_eval/tasks/ifeval/multilingual/{instructions/es_instructions.py,instruction_utils/es_instructions_util.py}.
-# Reuse Lighteval checkers, load spaCy lazily and isolate the default language seed.
+# Reuse Lighteval checkers, load spaCy lazily and respect the caller's language seed.
 
 """Instruction checkers for BSC-LT/IFEval_es."""
 
@@ -83,28 +83,14 @@ class EndChecker(common.EndChecker):
         return ending.endswith(self._end_phrase.lower())
 
 
-@lru_cache(maxsize=1)
-def _default_language_factory():
-    """Keep the default seed local to IFEval-es."""
-    import langdetect
-
-    factory = langdetect.DetectorFactory()
-    factory.load_profile(langdetect.PROFILES_DIRECTORY)
-    factory.set_seed(0)
-    return factory
-
-
 @requires("langdetect")
 def matches_language(text: str, language: str) -> bool:
     import langdetect
     from langdetect.lang_detect_exception import ErrorCode
 
     try:
-        if langdetect.DetectorFactory.seed is not None:
-            return langdetect.detect(text) == language
-        detector = _default_language_factory().create()
-        detector.append(text)
-        return detector.detect() == language
+        # Use the same detector and caller-supplied seed as English and French IFEval.
+        return langdetect.detect(text) == language
     except langdetect.LangDetectException as exc:
         if exc.code != ErrorCode.CantDetectError:
             raise
