@@ -110,15 +110,18 @@ hf auth login
 From a checkout of this branch, install the multilingual and extended task dependencies and the two spaCy models.
 
 ```bash
-pip install -e ".[multilingual,extended_tasks]"
+pip install -e ".[multilingual,extended_tasks]" "langcodes[data]"
 python -m spacy download es_core_news_sm
 python -m spacy download xx_sent_ud_sm
+python -c 'from lighteval.tasks.tasks.ifeval.instructions_es import load_pipeline; load_pipeline("es_core_news_sm"); load_pipeline("xx_sent_ud_sm")'
 lighteval tasks inspect ifeval-es --load-multilingual --num-samples 1
 ```
 
 Use `ifeval-es` with `--load-tasks-multilingual` on the native generation backends. The task uses the [BSC-LT Spanish translation](https://huggingface.co/datasets/BSC-LT/IFEval_es) (CC BY 4.0), zero examples and a 1,280-token budget. Use greedy decoding for comparison with [EleutherAI](https://github.com/EleutherAI/lm-evaluation-harness/tree/65a25f43a712bceced763bcb2a1e31e16936253f/lm_eval/tasks/ifeval/multilingual). It reports strict and loose accuracy per prompt and per instruction.
 
-The Spanish scorer builds fresh checkers for the loose pass. It loads spaCy only for word, uppercase-word and sentence counts. If no language detection seed is configured, it uses a private seed of 0. For JSON beyond Python's recursion limit it validates the document with `ijson`. These two safeguards can give different results from an unseeded run or a reference parser exception.
+The multilingual registry uses the data files from `langcodes[data]`. Only word, uppercase-word and sentence counts need spaCy. The command above checks that both pipelines load before you start an evaluation. During scoring, identical texts share a spaCy analysis within a response.
+
+The scorer builds fresh checkers for the loose pass. For rows 1122 and 1129, the reference draws replacement letters. Match the Python random seed and processing order when comparing runs. Language detection defaults to a private seed of 0 unless you set `langdetect.DetectorFactory.seed`. With `langdetect` 1.0.9, three target languages lack profiles (Galician, Basque and Serbian). As in the reference, undetectable text passes the language check. Installation errors propagate. The shared JSON checker can raise `RecursionError` on extremely deep inputs.
 
 ## 🚀 Quickstart
 

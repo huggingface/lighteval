@@ -10,12 +10,14 @@ from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.multilingual.tasks.french import ifeval_fr_task
 from lighteval.tasks.multilingual.tasks.ifeval_es import ifeval_es
 from lighteval.tasks.registry import Registry
+from lighteval.tasks.tasks.ifeval import instructions as common
 from lighteval.tasks.tasks.ifeval import instructions_es as es
 from lighteval.tasks.tasks.ifeval.main import ifeval, ifeval_metrics
 from lighteval.utils.imports import Extra, is_package_available
 
 
-langdetect = pytest.importorskip("langdetect")
+if is_package_available("langdetect"):
+    import langdetect
 TEXT = "mañana iremos a la plaza con los niños para ver cómo vuelan los pájaros."
 # Parameters, a passing response and a failing response in strict mode.
 CASES = {
@@ -69,7 +71,8 @@ CASES = {
 
 @pytest.fixture(autouse=True)
 def isolated_randomness(monkeypatch):
-    monkeypatch.setattr(langdetect.DetectorFactory, "seed", None)
+    if is_package_available("langdetect"):
+        monkeypatch.setattr(langdetect.DetectorFactory, "seed", None)
     state = random.getstate()
     random.seed(0)
     try:
@@ -79,6 +82,7 @@ def isolated_randomness(monkeypatch):
 
 
 def evaluate(task, rules, params, text):
+    pytest.importorskip("langdetect")
     row = {"key": 1, "prompt": "Prueba", "instruction_id_list": rules, "kwargs": params}
     (result,) = apply_metric([ModelResponse(text=[text])], [task.prompt_function(row)], task.metrics)
     return result
@@ -112,6 +116,7 @@ def test_registry_and_metric_isolation():
 
 @pytest.mark.skipif(not is_package_available(Extra.MULTILINGUAL), reason="Requires the multilingual registry")
 def test_discovery():
+    pytest.importorskip("language_data")
     before = es.load_pipeline.cache_info()
     assert "ifeval-es" not in Registry.load_all_task_configs()
     task = Registry(tasks="ifeval-es", load_multilingual=True).load_tasks()["ifeval-es|0"]
@@ -142,22 +147,80 @@ def test_rebuilds_checkers_between_passes():
 
 
 def test_private_language_seed(monkeypatch):
+    pytest.importorskip("langdetect")
     assert all(es.matches_language("la plaza", "es") for _ in range(10))
     assert langdetect.DetectorFactory.seed is None
     monkeypatch.setattr(langdetect.DetectorFactory, "seed", 1)
     assert not es.matches_language("la plaza", "es")
 
 
-def test_deep_json():
-    pytest.importorskip("ijson")
-    limit = sys.getrecursionlimit()
-    depth = limit + 100
-    value = "[" * depth + "0" + "]" * depth
+def test_shared_json_parser():
     checker = es.build_checker("es:detectable_format:json_format", {})
-    assert checker.check_following(value)
-    assert not checker.check_following(value[:-1])
-    assert not checker.check_following(value + " true")
-    assert sys.getrecursionlimit() == limit
+    assert type(checker) is common.JsonFormat
+    depth = sys.getrecursionlimit() + 100
+    with pytest.raises(RecursionError):
+        checker.check_following("[" * depth + "0" + "]" * depth)
+
+
+def test_previous_instruction_changes_fallback_letter():
+    # Row 1005 draws one implicit relation in each pass, shifting both draws for row 1122.
+    evaluate(ifeval_es, ["es:detectable_content:number_placeholders"], [{"num_placeholders": 12}], "Hola")
+    params = {"letter": "#", "let_frequency": 4, "let_relation": "at least"}
+    result = evaluate(ifeval_es, ["es:keywords:letter_frequency"], [params], "yyyy")
+    assert result["inst_level_strict_acc"] == result["inst_level_loose_acc"] == [False]
+
+
+@pytest.mark.parametrize("seed", [None, 0])
+def test_language_errors(monkeypatch, seed):
+    pytest.importorskip("langdetect")
+    from langdetect.lang_detect_exception import ErrorCode
+
+    monkeypatch.setattr(langdetect.DetectorFactory, "seed", seed)
+    assert es.matches_language("12345", "es")
+
+    def fail(*args):
+        raise langdetect.LangDetectException(ErrorCode.FileLoadError, "broken profiles")
+
+    monkeypatch.setattr(es, "_default_language_factory", fail)
+    monkeypatch.setattr(langdetect, "detect", fail)
+    with pytest.raises(langdetect.LangDetectException, match="broken profiles"):
+        es.matches_language(TEXT, "es")
+
+
+def test_preflight_missing_pipeline(monkeypatch):
+    pytest.importorskip("langdetect")
+    es.require_pipeline.cache_clear()
+    monkeypatch.setattr(es, "find_spec", lambda name: None if name == "xx_sent_ud_sm" else object())
+    row = {"key": 1, "prompt": "Hola", "instruction_id_list": ["es:punctuation:no_comma"], "kwargs": [{}]}
+    for formatter in (ifeval_es.prompt_function, ifeval_es.sample_fields):
+        formatter(row)
+        with pytest.raises(RuntimeError, match="xx_sent_ud_sm"):
+            formatter({**row, "instruction_id_list": ["es:length_constraints:number_sentences"]})
+
+
+def test_shared_analysis_is_local_to_one_response(monkeypatch):
+    calls = []
+
+    def analyze(text):
+        calls.append(text)
+        return []
+
+    monkeypatch.setattr(es, "require_pipeline", lambda name: None)
+    monkeypatch.setattr(es, "load_pipeline", lambda name: analyze)
+    rules = ["es:length_constraints:number_words", "es:change_case:capital_word_frequency"]
+    params = [CASES[rule[3:]][0] for rule in rules]
+    for _ in range(2):
+        assert evaluate(ifeval_es, rules, params, "Hola")["prompt_level_loose_acc"]
+    assert calls == ["Hola", "Hola"]
+
+
+def test_non_spanish_sentence_count():
+    pytest.importorskip("langdetect")
+    pytest.importorskip("xx_sent_ud_sm")
+    checker = es.build_checker("es:length_constraints:number_sentences", {"num_sentences": 2, "relation": "at least"})
+    text = "The weather is nice today. We will go for a walk."
+    assert checker.check_following(text)
+    assert list(checker.analyses) == [("xx_sent_ud_sm", text)]
 
 
 def test_invalid_inputs():

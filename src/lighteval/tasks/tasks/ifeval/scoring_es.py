@@ -10,21 +10,22 @@ from lighteval.tasks.tasks.ifeval.instructions_es import build_checker
 from lighteval.tasks.tasks.ifeval.main import _preprocess_response, ifeval_prompt
 
 
-def check_rules(doc: Doc, candidates: list[str]) -> list[bool]:
+def check_rules(doc: Doc, candidates: list[str], analyses: dict) -> list[bool]:
     ids = doc.specific["instructions_id_list"]
     if not ids:
         raise ValueError("IFEval-es requires at least one instruction")
     results = []
     for rule, params in zip(ids, doc.specific["kwargs"], strict=True):
-        checker = build_checker(rule, params)
+        checker = build_checker(rule, params, analyses)
         results.append(any(t.strip() and checker.check_following(t) for t in candidates))
     return results
 
 
 def score_text(doc: Doc, text: str) -> dict:
     # Rebuild checkers for loose scoring after all strict checks, as in EleutherAI.
-    strict = check_rules(doc, [text])
-    loose = check_rules(doc, _preprocess_response(text))
+    analyses = {}
+    strict = check_rules(doc, [text], analyses)
+    loose = check_rules(doc, _preprocess_response(text), analyses)
     return {
         "prompt_level_strict_acc": all(strict),
         "inst_level_strict_acc": strict,

@@ -11,6 +11,7 @@ import re
 import string
 import unicodedata
 from functools import lru_cache
+from importlib.util import find_spec
 
 import pycountry
 
@@ -58,6 +59,7 @@ class PostscriptChecker(common.PostscriptChecker):
         return super().build_description(postscript_marker=postscript_marker)
 
     def check_following(self, value: str) -> bool:
+        # The periods in P.D. are literal in the Spanish benchmark.
         if self._postscript_marker == "P.D.":
             return bool(re.search(r"\s*p\.\s?d\..*$", value.lower(), flags=re.MULTILINE))
         return super().check_following(value)
@@ -76,6 +78,7 @@ class EndChecker(common.EndChecker):
         return super().build_description(end_phrase=end_phrase)
 
     def check_following(self, value: str) -> bool:
+        # Remove one period from the response only, even if the required phrase ends in a period.
         ending = value.strip().strip('"').lower().removesuffix(".")
         return ending.endswith(self._end_phrase.lower())
 
@@ -94,6 +97,7 @@ def _default_language_factory():
 @requires("langdetect")
 def matches_language(text: str, language: str) -> bool:
     import langdetect
+    from langdetect.lang_detect_exception import ErrorCode
 
     try:
         if langdetect.DetectorFactory.seed is not None:
@@ -101,7 +105,9 @@ def matches_language(text: str, language: str) -> bool:
         detector = _default_language_factory().create()
         detector.append(text)
         return detector.detect() == language
-    except langdetect.LangDetectException:
+    except langdetect.LangDetectException as exc:
+        if exc.code != ErrorCode.CantDetectError:
+            raise
         # The reference accepts undetectable text and defaults to Spanish sentence splitting.
         return True
 
@@ -117,26 +123,6 @@ class ResponseLanguageChecker(common.ResponseLanguageChecker):
 
     def check_following(self, value: str) -> bool:
         return matches_language(value, self._language)
-
-
-class JsonFormat(common.JsonFormat):
-    def check_following(self, value: str) -> bool:
-        try:
-            return super().check_following(value)
-        except RecursionError:
-            # Match JsonFormat's fences and avoid constructing a recursive object tree.
-            import ijson
-
-            text = value.strip()
-            for fence in ("```json", "```Json", "```JSON", "```"):
-                text = text.removeprefix(fence)
-            text = text.removesuffix("```").strip()
-            try:
-                for _ in ijson.basic_parse(text.encode("utf-8")):
-                    pass  # Consume every event to reject trailing content.
-            except (ijson.JSONError, ValueError, OverflowError):
-                return False
-            return True
 
 
 class _SpanishCaseChecker(common.Instruction):
@@ -191,8 +177,27 @@ class ParagraphFirstWordCheck(common.ParagraphFirstWordCheck):
 
 
 @lru_cache(maxsize=2)
+def require_pipeline(name: str) -> None:
+    """Check installed packages before generation without loading a model."""
+    if find_spec("spacy") is None or find_spec(name) is None:
+        raise RuntimeError(
+            f"IFEval-es requires spaCy and {name}. Install the extended_tasks extra and run "
+            f"python -m spacy download {name}."
+        )
+
+
+def check_dependencies(rules: list[str]) -> None:
+    if "es:length_constraints:number_sentences" in rules:
+        require_pipeline("xx_sent_ud_sm")
+        require_pipeline("es_core_news_sm")
+    elif "es:length_constraints:number_words" in rules or "es:change_case:capital_word_frequency" in rules:
+        require_pipeline("es_core_news_sm")
+
+
+@lru_cache(maxsize=2)
 def load_pipeline(name: str):
     """Cache each pipeline on first use. Missing models are setup errors."""
+    require_pipeline(name)
     try:
         import spacy
 
@@ -208,28 +213,40 @@ def remove_list_markers(text: str) -> str:
     return re.sub(r"^\s*(?:\d+\.|[-*])\s*", "", text, flags=re.MULTILINE)
 
 
-def spanish_words(text: str):
-    doc = load_pipeline("es_core_news_sm")(text)
-    return (token.text for token in doc if not token.is_punct)
+class _SpacyChecker(common.Instruction):
+    """Share analyses only across rules and variants of the current response."""
+
+    def __init__(self, instruction_id: str, analyses: dict | None = None):
+        super().__init__(instruction_id)
+        self.analyses = analyses if analyses is not None else {}
+
+    def analyze(self, model: str, text: str):
+        key = (model, text)
+        if key not in self.analyses:
+            self.analyses[key] = load_pipeline(model)(text)
+        return self.analyses[key]
+
+    def spanish_words(self, text: str):
+        return (token.text for token in self.analyze("es_core_news_sm", text) if not token.is_punct)
 
 
-class NumberOfWords(common.NumberOfWords):
+class NumberOfWords(_SpacyChecker, common.NumberOfWords):
     def check_following(self, value: str) -> bool:
         text = remove_list_markers(value).replace("\n", " ")
-        count = sum(1 for _ in spanish_words(text))
+        count = sum(1 for _ in self.spanish_words(text))
         return meets_frequency(count, self._comparison_relation, self._num_words)
 
 
-class CapitalWordFrequencyChecker(common.CapitalWordFrequencyChecker):
+class CapitalWordFrequencyChecker(_SpacyChecker, common.CapitalWordFrequencyChecker):
     def check_following(self, value: str) -> bool:
-        count = sum(word.isupper() for word in spanish_words(value))
+        count = sum(word.isupper() for word in self.spanish_words(value))
         return meets_frequency(count, self._comparison_relation, self._frequency)
 
 
-class NumberOfSentences(common.NumberOfSentences):
+class NumberOfSentences(_SpacyChecker, common.NumberOfSentences):
     def check_following(self, value: str) -> bool:
         name = "es_core_news_sm" if matches_language(value.lower(), "es") else "xx_sent_ud_sm"
-        doc = load_pipeline(name)(remove_list_markers(value))
+        doc = self.analyze(name, remove_list_markers(value))
         count = sum(1 for _ in doc.sents)
         return meets_frequency(count, self._comparison_relation, self._num_sentences_threshold)
 
@@ -312,7 +329,7 @@ INSTRUCTION_DICT_ES = {
     "es:detectable_content:number_placeholders": common.PlaceholderChecker,
     "es:detectable_format:number_highlighted_sections": common.HighlightSectionChecker,
     "es:detectable_format:multiple_sections": common.SectionChecker,
-    "es:detectable_format:json_format": JsonFormat,
+    "es:detectable_format:json_format": common.JsonFormat,
     "es:detectable_format:title": common.TitleChecker,
     "es:combination:two_responses": common.TwoResponsesChecker,
     "es:combination:repeat_prompt": common.RepeatPromptThenAnswer,
@@ -341,15 +358,20 @@ _IMPLICIT_RELATION = {
 }
 
 
-def build_checker(rule: str, params: dict) -> common.Instruction:
+def build_checker(rule: str, params: dict, analyses: dict | None = None) -> common.Instruction:
     if rule not in INSTRUCTION_DICT_ES:
         raise ValueError(f"Unknown Spanish IFEval instruction: {rule}")
-    checker = INSTRUCTION_DICT_ES[rule](rule)
+    cls = INSTRUCTION_DICT_ES[rule]
+    if issubclass(cls, _SpacyChecker):
+        checker = cls(rule, analyses)
+    else:
+        checker = cls(rule)
     kwargs = prepare_params(rule, params)
     if rule in _IMPLICIT_RELATION:
         relation = kwargs.pop("relation", None)
         checker.build_description(**kwargs)
         if relation is None:
+            # Dropping this draw changes later scores for rows 1122 and 1129.
             random.choice(_RELATIONS)
     else:
         checker.build_description(**kwargs)

@@ -22,14 +22,21 @@ from dataclasses import replace
 
 from lighteval.tasks.lighteval_task import LightevalTaskConfig
 from lighteval.tasks.requests import Doc
+from lighteval.tasks.tasks.ifeval.instructions_es import check_dependencies
 from lighteval.tasks.tasks.ifeval.main import ifeval, ifeval_metrics, ifeval_prompt, record_to_sample
 from lighteval.tasks.tasks.ifeval.scoring_es import IFEvalESMetrics, ifeval_es_scorer
 
 
 def ifeval_es_prompt(line: dict, task_name: str = "") -> Doc:
+    check_dependencies(line["instruction_id_list"])
     doc = ifeval_prompt(line, task_name)
     doc.specific["key"] = line["key"]
     return doc
+
+
+def record_to_sample_es(record):
+    check_dependencies(record["instruction_id_list"])
+    return record_to_sample(record)
 
 
 ifeval_es = LightevalTaskConfig(
@@ -44,7 +51,7 @@ ifeval_es = LightevalTaskConfig(
     generation_size=1280,
     stop_sequence=[],
     metrics=[replace(ifeval_metrics, sample_level_fn=IFEvalESMetrics())],
-    sample_fields=record_to_sample,
+    sample_fields=record_to_sample_es,
     solver=list(ifeval.solver),
     scorer=ifeval_es_scorer(),
     version=1,
