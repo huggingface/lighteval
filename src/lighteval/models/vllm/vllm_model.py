@@ -667,8 +667,11 @@ class AsyncVLLMModel(VLLMModel):
 
         for response in responses:
             output_token_ids = [outputs.token_ids for outputs in response.outputs]
-            full_logprobs = [output.logprobs for output in response.outputs] or []
-            logprobs = [logprob[token_id].logprob for token_id, logprob in zip(output_token_ids[0], full_logprobs[0])]
+            logprobs = [
+                logprob[token_id].logprob
+                for output in response.outputs
+                for token_id, logprob in zip(output.token_ids, output.logprobs or [])
+            ]
             result = [output.text for output in response.outputs]
             input_token_ids = response.prompt_token_ids
 
