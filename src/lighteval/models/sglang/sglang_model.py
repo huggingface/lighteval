@@ -191,7 +191,7 @@ class SGLangModel(LightevalModel):
             "model_path": config.model_name,
             "trust_remote_code": config.trust_remote_code,
             "dtype": config.dtype,
-            "device": "cuda",
+            "device": config.device,
             "random_seed": config.random_seed,
             "load_format": config.load_format,
             "context_length": self._max_length,
