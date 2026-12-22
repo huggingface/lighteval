@@ -60,7 +60,7 @@ you need, or, here's an overview of some *popular benchmarks*:
 - **Coding Benchmarks**: LCB (LiveCodeBench)
 
 ### 🎯 **Chat Model Evaluation**
-- **Instruction Following**: IFEval, IFEval-fr
+- **Instruction Following**: IFEval, IFEval-fr, IFEval-es
 - **Reasoning**: MUSR, DROP (discrete reasoning)
 - **Long Context**: RULER
 - **Dialogue**: MT-Bench
@@ -73,6 +73,7 @@ you need, or, here's an overview of some *popular benchmarks*:
   - **Filipino**: FilBench
   - **French**: IFEval-fr, GPQA-fr, BAC-fr
   - **German**: German RAG Eval, SwiLTra-Bench
+  - **Spanish**: IFEval-es, OpenBookQA-es, SQuAD-es
   - **Serbian**: Serbian LLM Benchmark, OZ Eval
   - **Turkic**: TUMLU (9 Turkic languages)
   - **Chinese**: CMMLU, CEval, AGIEval
@@ -103,6 +104,21 @@ an environment variable:
 ```shell
 hf auth login
 ```
+
+### Spanish IFEval
+
+From a checkout of this branch, install the multilingual and extended task dependencies and the two spaCy models.
+
+```bash
+pip install -e ".[multilingual,extended_tasks]"
+python -m spacy download es_core_news_sm
+python -m spacy download xx_sent_ud_sm
+lighteval tasks inspect ifeval-es --load-multilingual --num-samples 1
+```
+
+Use `ifeval-es` with `--load-tasks-multilingual` on the native generation backends. The task uses the [BSC-LT Spanish translation](https://huggingface.co/datasets/BSC-LT/IFEval_es) (CC BY 4.0), zero examples and a 1,280-token budget. Use greedy decoding for comparison with [EleutherAI](https://github.com/EleutherAI/lm-evaluation-harness/tree/65a25f43a712bceced763bcb2a1e31e16936253f/lm_eval/tasks/ifeval/multilingual). It reports strict and loose accuracy per prompt and per instruction.
+
+The Spanish scorer builds fresh checkers for the loose pass. It loads spaCy only for word, uppercase-word and sentence counts. If no language detection seed is configured, it uses a private seed of 0. For JSON beyond Python's recursion limit it validates the document with `ijson`. These two safeguards can give different results from an unseeded run or a reference parser exception.
 
 ## 🚀 Quickstart
 

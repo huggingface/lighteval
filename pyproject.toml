@@ -112,7 +112,7 @@ dev = ["lighteval[quality,tests]"]
 dev-gpu = ["lighteval[dev,multilingual,math,extended_tasks,vllm]"]
 docs = ["hf-doc-builder", "watchdog"]
 extended_tasks = [
-  "langdetect", # ifeval
+  "langdetect", "ijson", # ifeval
   "openai>1.87", # llm as a judge using openai models
   "tiktoken",
   "emoji", "spacy", "syllapy",  # ifbench
@@ -120,6 +120,7 @@ extended_tasks = [
 ]
 s3 = ["s3fs"]
 multilingual = [
+    "language-data", # language names used by langcodes during task registration
     "stanza",
     "spacy[ja,ko,th]>=3.8.0",
     "jieba", # for chinese tokenizer
