@@ -1,9 +1,14 @@
 """Fixed-response tests for Spanish IFEval. No model generation or dataset downloads."""
 
+import asyncio
 import random
 import sys
+from types import SimpleNamespace
 
 import pytest
+from inspect_ai.model import ModelName, ModelOutput
+from inspect_ai.scorer import Target
+from inspect_ai.solver import TaskState
 
 from lighteval.metrics import apply_metric
 from lighteval.models.model_output import ModelResponse
@@ -12,12 +17,14 @@ from lighteval.tasks.multilingual.tasks.ifeval_es import ifeval_es
 from lighteval.tasks.registry import Registry
 from lighteval.tasks.tasks.ifeval import instructions as common
 from lighteval.tasks.tasks.ifeval import instructions_es as es
-from lighteval.tasks.tasks.ifeval.main import ifeval, ifeval_metrics
+from lighteval.tasks.tasks.ifeval.main import _preprocess_response, ifeval, ifeval_metrics
 from lighteval.utils.imports import Extra, is_package_available
 
 
 if is_package_available("langdetect"):
     import langdetect
+
+
 TEXT = "mañana iremos a la plaza con los niños para ver cómo vuelan los pájaros."
 # Parameters, a passing response and a failing response in strict mode.
 CASES = {
@@ -127,6 +134,21 @@ def test_discovery():
     assert es.load_pipeline.cache_info() == before
 
 
+def test_eight_loose_variants():
+    text = "*Intro*\n  **Sol**  \n*Fin*"
+    assert _preprocess_response(text) == [
+        text,
+        "Intro\n  Sol  \nFin",
+        "**Sol**  \n*Fin*",
+        "*Intro*\n  **Sol**",
+        "**Sol**",
+        "Sol  \nFin",
+        "Intro\n  Sol",
+        "Sol",
+    ]
+    assert _preprocess_response("Sol") == ["Sol", "Sol", "", "", "", "", "", ""]
+
+
 def test_loose_variants_per_instruction():
     rules = ["es:detectable_format:title", "es:startend:quotation"]
     result = evaluate(ifeval_es, rules, [{}, {}], '<<Viaje>>\n"Hola"')
@@ -137,6 +159,31 @@ def test_loose_variants_per_instruction():
         "prompt_level_loose_acc": 1,
     }
     assert not evaluate(ifeval_es, ["es:punctuation:no_comma"], [{}], "  ")["prompt_level_loose_acc"]
+
+
+def test_inspect_prompt_metrics_match_native():
+    pytest.importorskip("langdetect")
+    row = {
+        "key": 1,
+        "prompt": "Devuelve JSON",
+        "instruction_id_list": ["es:detectable_format:json_format"],
+        "kwargs": [{}],
+    }
+    text = 'Introducción\n{"a": 1}'
+    sample = ifeval_es.sample_fields(row)
+    state = TaskState(
+        model=ModelName("mockllm/model"),
+        sample_id=1,
+        epoch=1,
+        input=sample.input,
+        metadata=sample.metadata,
+        messages=[],
+        output=ModelOutput.from_content("mockllm/model", text),
+    )
+    (native,) = apply_metric([ModelResponse(text=[text])], [ifeval_es.prompt_function(row)], ifeval_es.metrics)
+    actual = asyncio.run(ifeval_es.scorer(state, Target("")))
+    assert actual.value == {"prompt_level_strict_acc": 0, "prompt_level_loose_acc": 1}
+    assert actual.value == {key: int(native[key]) for key in actual.value}
 
 
 def test_rebuilds_checkers_between_passes():
@@ -223,6 +270,52 @@ def test_shared_analysis_is_local_to_one_response(monkeypatch):
     for _ in range(2):
         assert evaluate(ifeval_es, rules, params, "Hola")["prompt_level_loose_acc"]
     assert calls == ["Hola", "Hola"]
+
+
+@pytest.mark.parametrize(
+    "rule,threshold,relation,spanish,expected_model,expected_text,count",
+    [
+        ("length_constraints:number_words", "num_words", "relation", True, "es_core_news_sm", "SOL luna.", 2),
+        (
+            "change_case:capital_word_frequency",
+            "capital_frequency",
+            "capital_relation",
+            True,
+            "es_core_news_sm",
+            "1. SOL\nluna.",
+            1,
+        ),
+        ("length_constraints:number_sentences", "num_sentences", "relation", True, "es_core_news_sm", "SOL\nluna.", 2),
+        ("length_constraints:number_sentences", "num_sentences", "relation", False, "xx_sent_ud_sm", "SOL\nluna.", 2),
+    ],
+)
+def test_counters_without_spacy_models(
+    monkeypatch, rule, threshold, relation, spanish, expected_model, expected_text, count
+):
+    class FakeDoc(list):
+        sents = ("SOL", "luna.")
+
+    def load(name):
+        assert name == expected_model
+
+        def analyze(text):
+            assert text == expected_text
+            return FakeDoc(
+                [
+                    SimpleNamespace(text="SOL", is_punct=False),
+                    SimpleNamespace(text="luna", is_punct=False),
+                    SimpleNamespace(text=".", is_punct=True),
+                ]
+            )
+
+        return analyze
+
+    monkeypatch.setattr(es, "load_pipeline", load)
+    monkeypatch.setattr(es, "matches_language", lambda value, language: spanish)
+    # Check the exact count and the next threshold without installing either model.
+    for limit, expected in [(count, True), (count + 1, False)]:
+        checker = es.build_checker("es:" + rule, {threshold: limit, relation: "at least"})
+        assert checker.check_following("1. SOL\nluna.") is expected
 
 
 def test_non_spanish_sentence_count():
