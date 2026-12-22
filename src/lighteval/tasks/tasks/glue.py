@@ -20,10 +20,15 @@ paper:
 """
 
 import re
+from functools import partial
+
+from scipy.stats import pearsonr, spearmanr
 
 from lighteval.metrics.metrics import Metrics
+from lighteval.metrics.sample_preparator import GenerativePreparator
+from lighteval.metrics.utils.metric_utils import CorpusLevelMetric
 from lighteval.tasks.lighteval_task import LightevalTaskConfig
-from lighteval.tasks.requests import Doc
+from lighteval.tasks.requests import Doc, SamplingMethod
 
 
 def boolq_harness_prompt(line, task_name: str = None):
@@ -157,10 +162,30 @@ def sst_prompt(line, task_name: str = None):
 def stsb_prompt(line, task_name: str = None):
     return Doc(
         task_name=task_name,
-        query=f"sentence 1: {line['sentence1']}\nsentence 2: {line['sentence2']}\nOn a scale of 0 to 5, how similar are the two sentences?\nAnswer:",
+        query=(
+            f"sentence 1: {line['sentence1']}\nsentence 2: {line['sentence2']}\n"
+            "How similar are the two sentences? Give one number from 0 to 5.\nAnswer:"
+        ),
         gold_index=0,
-        choices=[line["label"]],
+        choices=[str(line["label"])],
     )
+
+
+def _stsb_score(text: str) -> float:
+    """Use the T5 STS-B invalid-answer value for replies outside the scoring scale."""
+    try:
+        score = float(text)
+    except ValueError:
+        return -1.0
+    return score if 0 <= score <= 5 else -1.0
+
+
+def _stsb_correlation(items, correlation):
+    if len(items) < 2:
+        return float("nan")
+    references = [float(item.golds[0]) for item in items]
+    predictions = [_stsb_score(item.preds[0]) if item.preds else -1.0 for item in items]
+    return float(correlation(references, predictions)[0])
 
 
 def wnli_prompt(line, task_name: str = None):
@@ -301,10 +326,25 @@ glue_stsb = LightevalTaskConfig(
     evaluation_splits=["validation"],
     few_shots_split=None,
     few_shots_select=None,
-    generation_size=1,
-    metrics=[Metrics.loglikelihood_acc],
+    generation_size=16,
+    metrics=[
+        CorpusLevelMetric(
+            metric_name="pearson",
+            sample_level_fn=GenerativePreparator(),
+            category=SamplingMethod.GENERATIVE,
+            corpus_level_fn=partial(_stsb_correlation, correlation=pearsonr),
+            higher_is_better=True,
+        ),
+        CorpusLevelMetric(
+            metric_name="spearman",
+            sample_level_fn=GenerativePreparator(),
+            category=SamplingMethod.GENERATIVE,
+            corpus_level_fn=partial(_stsb_correlation, correlation=spearmanr),
+            higher_is_better=True,
+        ),
+    ],
     stop_sequence=["\n"],
-    version=0,
+    version=1,
 )
 
 glue_wnli = LightevalTaskConfig(
