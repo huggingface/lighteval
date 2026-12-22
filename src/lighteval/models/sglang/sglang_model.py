@@ -298,16 +298,19 @@ class SGLangModel(LightevalModel):
                 num_samples=num_samples,
             )
 
-            for input_token_ids, sglang_output in zip(inputs, sglang_outputs):
-                meta_info = sglang_output["meta_info"]
-                output_token_logprobs = meta_info["output_token_logprobs"]
-                output_token_ids = [output[1] for output in output_token_logprobs]
-                logprobs = [output[0] for output in output_token_logprobs]
-                result = [sglang_output["text"]]
+            expected_outputs = len(inputs) * num_samples
+            if len(sglang_outputs) != expected_outputs:
+                raise ValueError(f"SGLang returned {len(sglang_outputs)} completions, expected {expected_outputs}")
+
+            # SGLang returns a flat list with each prompt's completions grouped together.
+            for i, input_token_ids in enumerate(inputs):
+                start = i * num_samples
+                completions = sglang_outputs[start : start + num_samples]
+                token_logprobs = [completion["meta_info"]["output_token_logprobs"] for completion in completions]
                 cur_response = ModelResponse(
-                    text=result,
-                    logprobs=logprobs,
-                    output_tokens=list(output_token_ids),
+                    text=[completion["text"] for completion in completions],
+                    logprobs=[[token[0] for token in sample] for sample in token_logprobs],
+                    output_tokens=[[token[1] for token in sample] for sample in token_logprobs],
                     input_tokens=input_token_ids,
                 )
                 results.append(cur_response)
