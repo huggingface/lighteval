@@ -514,6 +514,7 @@ class Metrics(Enum):
         metric_name=["rouge1", "rouge2", "rougeL", "rougeLsum"],
         sample_level_fn=ROUGE(
             ["rouge1", "rouge2", "rougeL", "rougeLsum"],
+            multiple_golds=True,
             bootstrap=True,
             normalize_gold=bigbench_normalizer,
             normalize_pred=bigbench_normalizer,
