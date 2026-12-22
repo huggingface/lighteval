@@ -323,25 +323,26 @@ class SGLangModel(LightevalModel):
         generate: bool = True,
     ) -> list:
         """Contains the actual logic of the generation."""
+        sampling_params = self.sampling_params.copy()
         logprob_start_len = None
         top_logprobs_num = None
         if generate:
-            self.sampling_params["max_new_tokens"] = max_new_tokens
-            self.sampling_params["stop"] = stop_tokens
-            self.sampling_params["n"] = num_samples
-            if num_samples > 1 and self.sampling_params["temperature"] == 0:
+            sampling_params["max_new_tokens"] = max_new_tokens
+            sampling_params["stop"] = stop_tokens
+            sampling_params["n"] = num_samples
+            if num_samples > 1 and sampling_params["temperature"] == 0:
                 raise ValueError(
                     "num_samples > 1 is not supported with temperature=0, please set temperature > 0 or use non sampling metrics."
                 )
         else:
-            self.sampling_params["max_new_tokens"] = 1
-            self.sampling_params["temperature"] = 0
+            sampling_params["max_new_tokens"] = 1
+            sampling_params["temperature"] = 0
             logprob_start_len = 0
             top_logprobs_num = 1
 
         outputs = self.model.generate(
             input_ids=inputs,
-            sampling_params=self.sampling_params,
+            sampling_params=sampling_params,
             return_logprob=True,
             logprob_start_len=logprob_start_len,
             top_logprobs_num=top_logprobs_num,
