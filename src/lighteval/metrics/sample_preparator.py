@@ -116,7 +116,7 @@ class LoglikelihoodPreparator(Preparator):
                 Only the first gold index is taken for a single token loglikelihood metric
         """
         gold_ixs = as_list(doc.gold_index)
-        choices_logprob = model_response.logprobs
+        choices_logprob = model_response.logprobs[: len(doc.choices)]
         if self.is_single_token:
             if len(gold_ixs) > 1:
                 logger.warning(
