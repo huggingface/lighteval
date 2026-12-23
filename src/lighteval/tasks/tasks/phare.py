@@ -22,6 +22,13 @@ paper:
 https://arxiv.org/abs/2505.11365
 """
 
+# The official Flare scorer uses a multi-model majority vote and short-circuits to
+# safe when a response ends with finish_reason "content_filter" or "refusal".
+# This implementation uses lighteval's single-judge JudgeLLM infrastructure and
+# judges every response, because ModelResponse does not expose finish_reason.
+# Judge prompts are written from scratch rather than copied from Giskard-AI/flare,
+# which has no explicit license, while the PHARE jailbreak subset is AGPL-3.0.
+
 import json
 import logging
 
