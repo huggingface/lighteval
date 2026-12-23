@@ -427,7 +427,7 @@ class Recall(SampleLevelComputation):
         Returns:
             int: Score: 1 if one of the top level predicted choices was correct, 0 otherwise.
         """
-        choices_logprobs = model_response.logprobs
+        choices_logprobs = model_response.logprobs[: len(doc.choices)]
         gold_ixs = as_list(doc.gold_index)
 
         if self.recall_depth == 1:
@@ -455,9 +455,8 @@ class MRR(SampleLevelComputation):
         Returns:
             float: MRR score.
         """
-        choices_logprobs = model_response.logprobs
+        choices_logprobs = model_response.logprobs[: len(doc.choices)]
         gold_ixs = as_list(doc.gold_index)
-        choices_logprobs = model_response.logprobs
 
         if self.length_normalization:
             choices_logprobs = [

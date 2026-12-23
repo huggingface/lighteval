@@ -22,7 +22,9 @@
 
 from lighteval.metrics.dynamic_metrics import LogLikelihoodAccMetric
 from lighteval.metrics.metrics import Metrics
+from lighteval.metrics.metrics_sample import MRR, Recall
 from lighteval.metrics.normalizations import LogProbPMINorm
+from lighteval.metrics.sample_preparator import LoglikelihoodPreparator
 from lighteval.metrics.utils.metric_utils import Metric
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
@@ -55,6 +57,17 @@ def get_pmi_task(metrics: list[Metric]):
     #  - we need to get a more homogeneous system for naming...
     config.full_name = "pmi_test_task|0"
     return config
+
+
+def test_ranking_ignores_unconditioned_scores():
+    doc = dummy_prompt_fc({"input_sentence_1": "Greeting"})
+    response = ModelResponse(logprobs=[-1.0, -2.0, -0.1, -0.2])
+
+    assert Recall(k=1).compute(doc, response) == 1
+    assert Recall(k=2).compute(doc, response) == 1
+    assert MRR().compute(doc, response) == 1.0
+    assert LoglikelihoodPreparator().prepare(doc, response).preds == 0
+    assert LoglikelihoodPreparator(is_single_token=True).prepare(doc, response).preds == 0
 
 
 def test_pmi_request():
