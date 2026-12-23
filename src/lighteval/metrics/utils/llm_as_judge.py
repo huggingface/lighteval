@@ -378,9 +378,18 @@ class JudgeLM:
 
     def __call_hf_inference_async(self, prompts):
         async def run_all() -> list[str]:
-            """Wrap inference call into function"""
-            tasks = (self.__call_hf_inference(prompt) for prompt in prompts)
-            return await tqdm_asyncio.gather(*tasks, desc="HF inference", total=len(prompts))
+            async with self.client:
+                tasks = [asyncio.create_task(self.__call_hf_inference(prompt)) for prompt in prompts]
+                try:
+                    for completed in tqdm_asyncio.as_completed(tasks, desc="HF inference"):
+                        await completed
+                except BaseException:
+                    # Let in-flight requests finish cleanup before closing their shared client.
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                    raise
+                return [task.result() for task in tasks]
 
         try:
             loop = asyncio.get_running_loop()
