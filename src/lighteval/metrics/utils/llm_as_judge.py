@@ -254,8 +254,9 @@ class JudgeLM:
         golds: list[str] | list[None],
         **kwargs,
     ):
-        judge_function = self.__lazy_load_client()
-
+        batch_size = len(questions)
+        if any(len(values) != batch_size for values in (answers, options, golds, *kwargs.values())):
+            raise ValueError("All judge inputs must have the same length as questions")
         kwargss = self.dict_of_lists_to_list_of_dicts(kwargs)
         if kwargss is None:
             kwargss = [{} for _ in range(len(questions))]
@@ -265,7 +266,10 @@ class JudgeLM:
             self.template(question=q, answer=a, options=o, gold=g, **k)
             for q, a, o, g, k in zip(questions, answers, options, golds, kwargss)
         ]
+        judge_function = self.__lazy_load_client()
         responses = judge_function(prompts)
+        if len(responses) != batch_size:
+            raise ValueError(f"Expected {batch_size} judge responses, got {len(responses)}")
         scores = [self.process_judge_response(response) for response in responses]
 
         # clean up the vllm pipeline and free up memory
