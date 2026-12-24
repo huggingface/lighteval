@@ -110,8 +110,8 @@ class TransformersModelConfig(ModelConfig):
         compile (bool):
             Whether to compile the model using torch.compile for optimization. Defaults to False.
         multichoice_continuations_start_space (bool | None):
-            Whether to add a space before multiple choice continuations. If None, uses model default.
-            True forces adding space, False removes leading space if present.
+            True adds a missing leading space to nonempty choices, False removes leading spaces,
+            and None leaves choices unchanged. This runs before moving any trailing context whitespace.
         move_trailing_context_space (bool):
             Whether to move a trailing context space onto the continuation before tokenizing.
             Defaults to True (natural multichoice tokenization). Set False for answer-only
@@ -488,18 +488,11 @@ class TransformersModel(LightevalModel):
         return 2048
 
     def _check_continuations_start_space(self, continuation: str) -> str:
-        """Some models tokenizer want a space at the beginning and other not. We update this if needed here.
-        multichoice_continuations_start_space can be:
-        - True (add a space if these isn't one)
-        - False (remove a space if there is one)
-        - None (Don't touch - default)
-        Todo: find a way to add this back WITHOUT breaking compatibility with the harness
-        """
-        if self.multichoice_continuations_start_space is not None:
-            if self.multichoice_continuations_start_space and continuation[0] != " ":
-                continuation = " " + continuation
-            if not self.multichoice_continuations_start_space and continuation[0] == " ":
-                continuation = continuation.lstrip()
+        """Apply the configured leading space policy to a choice before tokenization."""
+        if self.multichoice_continuations_start_space is True and continuation and not continuation.startswith(" "):
+            return " " + continuation
+        if self.multichoice_continuations_start_space is False:
+            return continuation.lstrip(" ")
         return continuation
 
     def _get_batch_size(self, max_input_length: int, override_bs: int | None, starting_batch_size: int = 512) -> int:
@@ -898,6 +891,11 @@ class TransformersModel(LightevalModel):
         Returns:
             list[ModelResponse]: List of model responses with logprobs.
         """
+        if self.multichoice_continuations_start_space is not None:
+            docs = [
+                replace(doc, choices=[self._check_continuations_start_space(choice) for choice in doc.choices])
+                for doc in docs
+            ]
         return self._loglikelihood_tokens(docs)
 
     @cached(SamplingMethod.PERPLEXITY)
