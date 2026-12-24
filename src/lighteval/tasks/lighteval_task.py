@@ -430,10 +430,7 @@ class LightevalTask:
             datasets = [task.download_dataset_worker(task) for task in tasks.values()]
         else:
             with Pool(processes=dataset_loading_processes) as pool:
-                datasets = pool.starmap(
-                    LightevalTask.download_dataset_worker,
-                    [tasks.values()],
-                )
+                datasets = pool.map(LightevalTask.download_dataset_worker, tasks.values())
 
         for task, dataset in zip(tasks, datasets):
             tasks[task].dataset = dataset
