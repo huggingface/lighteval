@@ -193,6 +193,7 @@ class TestTransformersModelProcessing(unittest.TestCase):
 
         result_keep_space = model._check_continuations_start_space(" hello")
         self.assertEqual(result_keep_space, " hello")
+        self.assertEqual(model._check_continuations_start_space(""), "")
 
         # Test with multichoice_continuations_start_space = False
         model.multichoice_continuations_start_space = False
@@ -201,11 +202,29 @@ class TestTransformersModelProcessing(unittest.TestCase):
 
         result_keep_no_space = model._check_continuations_start_space("hello")
         self.assertEqual(result_keep_no_space, "hello")
+        self.assertEqual(model._check_continuations_start_space("  \nhello"), "\nhello")
 
         # Test with multichoice_continuations_start_space = None (no change)
         model.multichoice_continuations_start_space = None
         result_no_change = model._check_continuations_start_space(" hello")
         self.assertEqual(result_no_change, " hello")
+
+    def test_loglikelihood_continuation_spacing(self):
+        self.model._cache = None
+        self.model.config.batch_size = 1
+        doc = Doc(query="Choose:", choices=["red apple", " blue sky"], gold_index=0)
+
+        for flag, expected in [
+            (True, [" red apple", " blue sky"]),
+            (False, ["red apple", "blue sky"]),
+            (None, ["red apple", " blue sky"]),
+        ]:
+            with self.subTest(flag=flag):
+                self.model.multichoice_continuations_start_space = flag
+                (response,) = self.model.loglikelihood([doc])
+                scored = [self.model.tokenizer.decode(row[row >= 0]) for row in response.output_tokens]
+                self.assertEqual(scored, expected)
+                self.assertEqual(doc.choices, ["red apple", " blue sky"])
 
     @patch("lighteval.models.transformers.transformers_model.DataLoader")
     def test_loglikelihood_eval(self, mock_dataloader):
