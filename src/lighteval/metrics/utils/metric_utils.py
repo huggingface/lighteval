@@ -76,25 +76,29 @@ class Metric:
         return corpus_level_fn
 
     def __call__(self, sample_params: dict | None):
-        """Allow creating new instances with modified parameters"""
-        if sample_params is not None:
-            for k, v in sample_params.items():
-                setattr(self.sample_level_fn, k, v)
+        """Apply sampling parameters, including overrides of an already configured metric."""
+        if not sample_params:
+            return self
 
-        # Once the parameters are updated, we need to adjust the
-        # metric name to what will be returned
-        # CAREFUL: do not change the following logic!
-        # It must always provide the values of all parameters, so that people can evaluate using a range of metrics
-        # For example, pass@k=1&n=16, pass@k=10&n=16, etc
-        sample_params_name = "&".join(f"{k}={v}" for k, v in sample_params.items())
+        for k, v in sample_params.items():
+            setattr(self.sample_level_fn, k, v)
+
+        # A task can provide defaults before the CLI overrides some of them.
+        # Rebuild the name with all effective parameters, keeping the original order.
+        if not hasattr(self, "_base_metric_name"):
+            self._base_metric_name = self.metric_name
+            self._sample_params = {}
+        self._sample_params = {**self._sample_params, **sample_params}
+
+        sample_params_name = "&".join(f"{k}={v}" for k, v in self._sample_params.items())
         if isinstance(self, MetricGrouping):
             if hasattr(self.sample_level_fn, "metric_names"):
                 # this is mostly for the gpass@k metrics which redefine submetric names
                 self.metric_name = self.sample_level_fn.metric_names
             else:
-                self.metric_name = [f"{metric}:{sample_params_name}" for metric in self.metric_name]
+                self.metric_name = [f"{metric}:{sample_params_name}" for metric in self._base_metric_name]
         else:
-            self.metric_name = f"{self.metric_name}:{sample_params_name}"
+            self.metric_name = f"{self._base_metric_name}:{sample_params_name}"
         return self
 
     @staticmethod
