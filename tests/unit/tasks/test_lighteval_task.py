@@ -21,6 +21,8 @@
 # SOFTWARE.
 
 
+from multiprocess.pool import ThreadPool
+
 from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
 from lighteval.tasks.requests import Doc
 
@@ -84,3 +86,28 @@ def test_hf_data_files(tmp_path):
 
     eval_docs = task.eval_docs()
     assert [doc.query for doc in eval_docs] == src_docs
+
+
+def test_parallel_dataset_loading_keeps_tasks_aligned(tmp_path, monkeypatch):
+    # Exercise map/starmap with real local files without forking a multithreaded test runner.
+    monkeypatch.setattr("lighteval.tasks.lighteval_task.Pool", ThreadPool)
+    tasks = {}
+    for name in ("second", "first", "third"):
+        data_file = tmp_path / f"{name}.jsonl"
+        data_file.write_text(f'{{"text": "{name}"}}\n')
+        tasks[name] = LightevalTask(
+            LightevalTaskConfig(
+                name=name,
+                prompt_function=dummy_prompt_function,
+                hf_repo="json",
+                hf_subset="default",
+                metrics=[],
+                evaluation_splits=["train"],
+                hf_data_files=str(data_file),
+            )
+        )
+
+    LightevalTask.load_datasets(tasks, dataset_loading_processes=2)
+
+    for name, task in tasks.items():
+        assert task.dataset["train"][0]["text"] == name
