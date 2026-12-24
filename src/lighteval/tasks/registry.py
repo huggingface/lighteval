@@ -37,6 +37,7 @@ from pathlib import Path
 from types import ModuleType
 
 from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
+from lighteval.utils.utils import as_list
 
 
 # Import community tasks
@@ -229,9 +230,10 @@ class Registry:
                 config.num_fewshots = few_shot
                 config.full_name = f"{expanded_task}|{config.num_fewshots}"
                 # If some tasks are parametrizable and in cli, we set attributes here
-                for metric in [m for m in config.metrics if "@" in m.metric_name]:  # parametrizable metric
-                    for attribute, value in metric_params_dict.items():
-                        setattr(metric.sample_level_fn, attribute, value)
+                for metric in config.metrics:
+                    if not any("@" in name for name in as_list(metric.metric_name)):  # parametrizable metric
+                        continue
+                    metric(sample_params=metric_params_dict)
                     required = getattr(metric.sample_level_fn, "attribute_must_be_set", [])
                     for attribute in required:
                         if getattr(metric.sample_level_fn, attribute) is None:

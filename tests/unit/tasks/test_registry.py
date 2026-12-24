@@ -75,6 +75,46 @@ def test_cli_sampling_params():
     assert task_info[0].metrics[0].sample_level_fn.n == 10
 
 
+def test_cli_sampling_params_update_metric_name():
+    """
+    Tests that the metric name reflects the sampling parameters passed in the CLI.
+
+    The name must list the value of every parameter, otherwise two runs using different
+    parameters are saved under the same results key.
+    """
+    registry = Registry(tasks="math_500@k=2@n=10|0")
+
+    task_info: list[LightevalTaskConfig] = registry.task_to_configs["math_500"]
+    assert task_info[0].metrics[0].metric_name == "pass@k:k=2&n=10"
+
+    # Parameters not overridden in the CLI keep the value set in the task config
+    registry_partial = Registry(tasks="math_500@n=5|0")
+    task_info_partial: list[LightevalTaskConfig] = registry_partial.task_to_configs["math_500"]
+    assert task_info_partial[0].metrics[0].metric_name == "pass@k:k=1&n=5"
+    assert task_info_partial[0].metrics[0].sample_level_fn.k == 1
+
+    # Without CLI parameters, the name set by the task config is left untouched
+    registry_no_sampling = Registry(tasks="math_500|0")
+    task_info_no_sampling: list[LightevalTaskConfig] = registry_no_sampling.task_to_configs["math_500"]
+    assert task_info_no_sampling[0].metrics[0].metric_name == "pass@k:k=1&n=1"
+
+
+def test_cli_sampling_params_metric_grouping():
+    """
+    Tests that CLI sampling parameters also reach metric groupings (g-pass@k), whose
+    metric_name is a list of sub-metric names.
+    """
+    registry = Registry(tasks="aime25_gpassk@k=4@n=8|0")
+
+    task_info: list[LightevalTaskConfig] = registry.task_to_configs["aime25_gpassk"]
+    metric = task_info[0].metrics[0]
+    assert metric.sample_level_fn.k == [4]
+    assert metric.sample_level_fn.n == 8
+    assert metric.metric_name == metric.sample_level_fn.metric_names
+    assert all("@4" in name for name in metric.metric_name)
+    assert set(metric.get_corpus_aggregations()) == set(metric.metric_name)
+
+
 def test_cli_sampling_params_fail():
     """
     Tests task setting the sampling parameters in CLI failure when args are wrong.
