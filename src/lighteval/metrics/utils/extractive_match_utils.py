@@ -306,12 +306,19 @@ def lazy_indices_regex(
 
     answer_word = f"(?i:{translation_literal.answer})"
 
+    # An index that touches a latin letter is part of a word ("Both", "Don't"), not an answer. Letters of
+    # other scripts are fine: they can follow an answer without a space ("B不是").
+    not_after_letter_re = r"(?<![A-Za-z])"
+    not_before_letter_re = r"(?![A-Za-z])"
+
     regexes = []
 
     if language == Language.ENGLISH:
         final_answer_prefixed_re = rf"(?i:final answer is)\:?\s*{indice_str_re}\.?\s?I hope"
         # To allow stuff like "final answer is to your question"
-        final_answer_prefixed_just_is = rf"(?i:final answer.{{0,100}}?)\s+is\:?\s*{indice_str_re}"
+        final_answer_prefixed_just_is = (
+            rf"(?i:final answer.{{0,100}}?)\s+is\:?\s*{indice_str_re}{not_before_letter_re}"
+        )
         regexes.extend(
             [
                 (final_answer_prefixed_re, 0),
@@ -337,7 +344,7 @@ def lazy_indices_regex(
         regexes.extend(
             [
                 (answer_re, 250),
-                (indice_str_re, 300),
+                (f"{not_after_letter_re}{indice_str_re}{not_before_letter_re}", 300),
             ]
         )
 
