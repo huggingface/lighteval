@@ -61,6 +61,32 @@ piqa = LightevalTaskConfig(
     version=0,
 )
 
+
+def piqa_harness_prompt(line, task_name: str = None):
+    return Doc(
+        task_name=task_name,
+        query=f"Question: {line['goal']}\nAnswer:",
+        choices=[f" {line['sol1']}", f" {line['sol2']}"],
+        gold_index=int(line["label"]),
+    )
+
+
+piqa_harness = LightevalTaskConfig(
+    name="piqa:harness",
+    prompt_function=piqa_harness_prompt,
+    hf_repo="ybisk/piqa",
+    hf_subset="plain_text",
+    hf_avail_splits=["train", "test", "validation"],
+    evaluation_splits=["validation", "test"],
+    few_shots_split=None,
+    few_shots_select=None,
+    generation_size=-1,
+    metrics=[Metrics.loglikelihood_acc],
+    stop_sequence=["\n"],
+    version=0,
+)
+
 TASKS_TABLE = [
     piqa,
+    piqa_harness,
 ]
