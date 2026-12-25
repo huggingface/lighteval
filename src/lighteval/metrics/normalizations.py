@@ -121,31 +121,20 @@ def math_normalizer(text: str) -> str:  # noqa C901
     """Source: https://github.com/hendrycks/math"""
 
     def _remove_boxed(text: str | None) -> str:
-        """Extract the text within a \\boxed{...} environment.
+        """Extract the text within a boxed environment.
 
-        Example:
-        >>> _remove_boxed(\\boxed{\\frac{2}{3}})
-        \\frac{2}{3}
-
-        Returns:
-            str: The text within the boxed environment, or empty string if extraction fails
+        Accepts \\boxed{...}, \\fbox{...}, and the space form \\boxed 42.
+        Returns an empty string if extraction fails.
         """
-        if text is None:
+        if not text:
             return ""
-        try:
-            if "\\boxed " in text:
-                left = "\\boxed "
-                assert text[: len(left)] == left
+        for left in ("\\boxed ", "\\fbox "):
+            if text.startswith(left):
                 return text[len(left) :]
-
-            left = "\\boxed{"
-
-            assert text[: len(left)] == left
-            assert text[-1] == "}"
-
-            return text[len(left) : -1]
-        except Exception:
-            return ""
+        for left in ("\\boxed{", "\\fbox{"):
+            if text.startswith(left) and text.endswith("}"):
+                return text[len(left) : -1]
+        return ""
 
     def _last_boxed_only_string(text: str) -> str | None:
         """Extract the last \\boxed{...} or \\fbox{...} element from a string.
@@ -153,11 +142,18 @@ def math_normalizer(text: str) -> str:  # noqa C901
         Returns:
             str | None: The last boxed string element, or None if not found
         """
-        idx = text.rfind("\\boxed")
-        if idx < 0:
-            idx = text.rfind("\\fbox")
-            if idx < 0:
-                return None
+        boxed_idx = text.rfind("\\boxed")
+        fbox_idx = text.rfind("\\fbox")
+        if boxed_idx < 0 and fbox_idx < 0:
+            return None
+        idx = boxed_idx if boxed_idx > fbox_idx else fbox_idx
+        prefix = "\\boxed" if idx == boxed_idx else "\\fbox"
+        after = text[idx + len(prefix) :]
+        if after.startswith(" "):
+            token = after[1:].split("\n", 1)[0].strip()
+            return f"{prefix} {token}" if token else None
+        if not after.startswith("{"):
+            return None
 
         i = idx
         right_brace_idx = None
