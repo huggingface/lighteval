@@ -48,9 +48,12 @@ piqa = LightevalTaskConfig(
     name="piqa",
     prompt_function=piqa_prompt,
     hf_repo="ybisk/piqa",
-    hf_subset="plain_text",
+    hf_subset="default",
+    # Pin the Parquet conversion because the main branch requires a dataset script.
+    hf_revision="142c51238b3ca2bc61e9a075913871b8b600e8e1",
     hf_avail_splits=["train", "test", "validation"],
-    evaluation_splits=["validation", "test"],
+    # Public test labels are all -1, which would index the last choice (B).
+    evaluation_splits=["validation"],
     few_shots_split=None,
     few_shots_select=None,
     generation_size=1,
@@ -58,7 +61,7 @@ piqa = LightevalTaskConfig(
         Metrics.exact_match,
     ],
     stop_sequence=["\n"],
-    version=0,
+    version=1,
 )
 
 TASKS_TABLE = [
