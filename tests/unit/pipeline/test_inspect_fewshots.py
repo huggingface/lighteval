@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 from inspect_ai.dataset import MemoryDataset
-from inspect_ai.model import ChatMessageUser, ModelName
+from inspect_ai.model import ChatMessageUser, ContentText, ModelName
 from inspect_ai.solver import TaskState
 
 from lighteval import main_inspect
@@ -25,6 +25,8 @@ def loaded_splits(monkeypatch):
         dataset = MemoryDataset(samples)
         if shuffle:
             dataset.shuffle(seed=seed)
+        if limit is not None and limit > len(dataset):
+            raise IndexError("limit exceeds split size")  # Inspect 0.3.140
         return dataset[:limit]
 
     monkeypatch.setattr(main_inspect, "hf_dataset", load_dataset)
@@ -100,3 +102,42 @@ def test_inspect_rejects_missing_fewshot_formatter(loaded_splits):
 def test_inspect_zero_shot_does_not_load_examples(loaded_splits):
     main_inspect.get_inspect_ai_task(gsm8k)
     assert loaded_splits == ["test"]
+
+
+@pytest.mark.parametrize(
+    "duplicate", ["test question 1\n", [ChatMessageUser(content=[ContentText(text="test question 1")])]]
+)
+def test_inspect_skips_wrapped_duplicate(loaded_splits, duplicate):
+    def record(row):
+        sample = gsm8k.sample_fields(row)
+        if sample.input == "test question 2":
+            sample.input = duplicate
+        return sample
+
+    def format_example(sample):
+        return sample.input if isinstance(sample.input, str) else sample.input[0].text
+
+    config = replace(
+        gsm8k, hf_avail_splits=["test"], num_fewshots=2, sample_fields=record, sample_to_fewshot=format_example
+    )
+    task = main_inspect.get_inspect_ai_task(config)
+    examples = examples_for(task, task.dataset[1])
+    assert set(examples.split("\n\n")) == {"test question 0", "test question 4"}
+
+
+def test_inspect_replaces_overlapping_train_example(loaded_splits):
+    def record(row):
+        sample = gsm8k.sample_fields(row)
+        sample.input = sample.input.replace("train question", "test question")
+        return sample
+
+    task = main_inspect.get_inspect_ai_task(replace(gsm8k, num_fewshots=2, sample_fields=record))
+    for sample in task.dataset:
+        examples = examples_for(task, sample)
+        assert sample.input not in examples
+        assert examples.count("ANSWER:") == 2
+
+
+def test_inspect_held_out_split_fits_exactly(loaded_splits):
+    task = main_inspect.get_inspect_ai_task(replace(gsm8k, num_fewshots=5))
+    assert examples_for(task, task.dataset[0]).count("train question") == 5

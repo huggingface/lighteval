@@ -23,6 +23,7 @@
 import logging
 from collections import defaultdict
 from datetime import datetime
+from functools import partial
 from typing import Literal
 
 import requests
@@ -45,10 +46,23 @@ from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
 logger = logging.getLogger(__name__)
 
 
+def _question_key(question: str | list[ChatMessage]) -> str | list[ChatMessage]:
+    # Match text across plain and single-user prompts without changing what the model sees.
+    if isinstance(question, str):
+        return question.strip()
+    if len(question) == 1 and question[0].role == "user":
+        content = question[0].content
+        if isinstance(content, str) or all(part.type == "text" for part in content):
+            return question[0].text.strip()
+    # Inspect creates a new message ID even for two identical conversations.
+    return [message.model_copy(update={"id": None}) for message in question]
+
+
 @solver
 def _fewshot_system_message(examples: list[tuple[str | list[ChatMessage], str]], count: int) -> Solver:
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        prompts = [text for question, text in examples if question != state.input][:count]
+        current = _question_key(state.input)
+        prompts = [text for question, text in examples if question != current][:count]
         if len(prompts) < count:
             raise ValueError(f"Cannot provide {count} few-shot examples excluding the current question.")
         return await system_message("{examples}", examples="\n\n".join(prompts))(state, generate)
@@ -93,25 +107,31 @@ def get_inspect_ai_task(
             # Reuse the filtered samples and shuffle a copy to preserve evaluation order.
             pool = dataset[:]
             pool.shuffle(seed=42)
-            # One spare question lets us replace the current input without reducing the shot count.
-            fewshots = []
-            for sample in pool:
-                if all(sample.input != other.input for other in fewshots):
-                    fewshots.append(sample)
-                    if len(fewshots) > num_fewshots:
-                        break
         else:
-            fewshots = hf_dataset(
+            load_pool = partial(
+                hf_dataset,
                 path=dataset_repo,
                 name=dataset_subset,
                 split=fewshot_split,
                 sample_fields=sample_fields,
                 shuffle=True,
                 seed=42,
-                limit=num_fewshots,
             )
+            try:
+                pool = load_pool(limit=num_fewshots + 1)
+            except IndexError:
+                # Inspect 0.3.140 raises when the requested limit exceeds the split size.
+                pool = load_pool(limit=num_fewshots)
 
-        examples = [(sample.input, lighteval_task_config.sample_to_fewshot(sample)) for sample in fewshots]
+        # Keep one spare so the current question can be replaced even if splits overlap.
+        examples = []
+        for sample in pool:
+            key = _question_key(sample.input)
+            if fewshot_split == dataset_split and any(key == other for other, _ in examples):
+                continue
+            examples.append((key, lighteval_task_config.sample_to_fewshot(sample)))
+            if len(examples) > num_fewshots:
+                break
         solvers = [_fewshot_system_message(examples, num_fewshots), *solvers]
 
     return Task(dataset=dataset, solver=solvers, scorer=scorers, name=name, epochs=Epochs(epochs, epochs_reducer))
