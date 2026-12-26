@@ -29,7 +29,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, List, Set, Tuple, Union
 
-import pandas as pd
 from datasets import Dataset, load_dataset
 
 from lighteval.models.abstract_model import ModelConfig
@@ -215,18 +214,7 @@ class SampleCache:
             return SamplingMethod.GENERATIVE
         return None
 
-    def _load_sample(self, sample: pd.core.series.Series | dict) -> Union[dict, ModelResponse]:
-        """Load a sample from cached data based on sample type.
-
-        Args:
-            sample: Raw sample data from cache, arrives as a dataframe row
-
-        Returns:
-            Union[dict, ModelResponse]: Loaded sample in appropriate format for processing
-        """
-        # If we just use the pandas dict, lists are converted to np arrays which we don't want
-        if isinstance(sample, pd.core.series.Series):
-            sample = json.loads(sample.to_json())
+    def _load_sample(self, sample: dict) -> ModelResponse:
         return ModelResponse(**sample["sample"])
 
     def _dump_sample(self, result: Union[dict, ModelResponse]) -> dict:
@@ -286,18 +274,22 @@ class SampleCache:
             cache_file = self.get_cache_path(task_id)
             try:
                 dataset = load_dataset("parquet", data_files=str(cache_file), split="train")
-                dataset_df = dataset.to_pandas().set_index("sample_id")
-                task_datasets[task_id] = dataset_df
             except Exception as e:
                 logger.warning(f"Error loading prediction cache for {str(task_id)}: {e}")
+                continue
+
+            indices = {sample_id: i for i, sample_id in enumerate(dataset["sample_id"])}
+            if len(indices) != len(dataset):
+                raise ValueError(f"Duplicate sample IDs in prediction cache for {task_id}")
+            task_datasets[task_id] = dataset, indices
 
         # Build results list
         results = []
 
         for doc in docs:
             task_id = self.get_task_id(doc.task_name, sampling_method)
-            row = task_datasets[task_id].loc[doc.id]
-            results.append(self._load_sample(row))
+            dataset, indices = task_datasets[task_id]
+            results.append(self._load_sample(dataset[indices[doc.id]]))
 
         return results
 
