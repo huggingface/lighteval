@@ -31,17 +31,29 @@ from inspect_ai import Epochs, Task, task
 from inspect_ai import eval_set as inspect_ai_eval_set
 from inspect_ai.dataset import hf_dataset
 from inspect_ai.log import bundle_log_dir
+from inspect_ai.model import ChatMessage
 from inspect_ai.scorer import exact
-from inspect_ai.solver import generate, system_message
+from inspect_ai.solver import Generate, Solver, TaskState, generate, solver, system_message
 from pytablewriter import MarkdownTableWriter
 from typer import Argument, Option
 from typing_extensions import Annotated
 
 from lighteval.models.abstract_model import InspectAIModelConfig
-from lighteval.tasks.lighteval_task import LightevalTaskConfig
+from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
 
 
 logger = logging.getLogger(__name__)
+
+
+@solver
+def _fewshot_system_message(examples: list[tuple[str | list[ChatMessage], str]], count: int) -> Solver:
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        prompts = [text for question, text in examples if question != state.input][:count]
+        if len(prompts) < count:
+            raise ValueError(f"Cannot provide {count} few-shot examples excluding the current question.")
+        return await system_message("{examples}", examples="\n\n".join(prompts))(state, generate)
+
+    return solve
 
 
 @task
@@ -65,30 +77,44 @@ def get_inspect_ai_task(
     dataset = hf_dataset(dataset_repo, name=dataset_subset, split=dataset_split, sample_fields=sample_fields)
     if lighteval_task_config.filter is not None:
         dataset = dataset.filter(lighteval_task_config.filter)
-    solver = lighteval_task_config.solver or [
+    solvers = lighteval_task_config.solver or [
         generate(cache=True),
     ]
     scorers = lighteval_task_config.scorer or exact()
     # TODO: have per task epoch and epoch reducer
 
-    if lighteval_task_config.num_fewshots > 0:
-        name += f"_{lighteval_task_config.num_fewshots}_shots"
-        # TODO: use fewshot split
-        fewshots = hf_dataset(
-            path=dataset_repo,
-            name=dataset_subset,
-            split=dataset_split,
-            sample_fields=sample_fields,
-            shuffle=True,
-            seed=42,
-            limit=lighteval_task_config.num_fewshots,
-        )
-        solver.insert(
-            0,
-            system_message("\n\n".join([lighteval_task_config.sample_to_fewshot(sample) for sample in fewshots])),
-        )
+    num_fewshots = lighteval_task_config.num_fewshots
+    if num_fewshots > 0:
+        if lighteval_task_config.sample_to_fewshot is None:
+            raise ValueError(f"Task {name} has no few-shot formatter for Inspect.")
+        name += f"_{num_fewshots}_shots"
+        fewshot_split = LightevalTask(lighteval_task_config).fewshot_split or dataset_split
+        if fewshot_split == dataset_split:
+            # Reuse the filtered samples and shuffle a copy to preserve evaluation order.
+            pool = dataset[:]
+            pool.shuffle(seed=42)
+            # One spare question lets us replace the current input without reducing the shot count.
+            fewshots = []
+            for sample in pool:
+                if all(sample.input != other.input for other in fewshots):
+                    fewshots.append(sample)
+                    if len(fewshots) > num_fewshots:
+                        break
+        else:
+            fewshots = hf_dataset(
+                path=dataset_repo,
+                name=dataset_subset,
+                split=fewshot_split,
+                sample_fields=sample_fields,
+                shuffle=True,
+                seed=42,
+                limit=num_fewshots,
+            )
 
-    return Task(dataset=dataset, solver=solver, scorer=scorers, name=name, epochs=Epochs(epochs, epochs_reducer))
+        examples = [(sample.input, lighteval_task_config.sample_to_fewshot(sample)) for sample in fewshots]
+        solvers = [_fewshot_system_message(examples, num_fewshots), *solvers]
+
+    return Task(dataset=dataset, solver=solvers, scorer=scorers, name=name, epochs=Epochs(epochs, epochs_reducer))
 
 
 def push_to_hub(bundle_dir: str, repo_id: str, public: bool = False):
