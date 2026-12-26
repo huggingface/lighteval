@@ -28,10 +28,10 @@ from unittest.mock import Mock, patch
 import pytest
 import torch
 
-from lighteval.models.abstract_model import LightevalModel
+from lighteval.models.abstract_model import LightevalModel, ModelConfig
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.requests import Doc, SamplingMethod
-from lighteval.utils.cache_management import SampleCache
+from lighteval.utils.cache_management import SampleCache, cached
 from lighteval.utils.imports import Extra, is_package_available
 
 
@@ -60,6 +60,34 @@ class TestCaching(unittest.TestCase):
             )
             self.docs.append(doc)
             self.model_responses.append(model_resp)
+
+    def test_cached_logprobs_preserve_precision_and_infinity(self):
+        responses = [
+            ModelResponse(logprobs=[-1.00000000002, -1.00000000001], output_tokens=[[1, 2], [3]]),
+            ModelResponse(logprobs=[float("-inf"), -1.0], output_tokens=[[4], [5]]),
+        ]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            model = Mock(spec=["_cache"])
+            model._cache = SampleCache(ModelConfig(model_name="test", cache_dir=temp_dir))
+            predict = Mock(return_value=responses)
+            likelihood = cached(SamplingMethod.LOGPROBS)(predict)
+            docs = self.docs[:2]
+
+            self.assertEqual(likelihood(model, docs), responses)
+            self.assertEqual(likelihood(model, docs[::-1]), responses[::-1])
+            predict.assert_called_once_with(model, docs)
+
+    def test_cache_rejects_ambiguous_sample_ids(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache = SampleCache(ModelConfig(model_name="test", cache_dir=temp_dir))
+            method = SamplingMethod.LOGPROBS
+            task_ids = [cache.get_task_id(self.task_name, method)]
+            docs = [self.docs[0], self.docs[0]]
+            cache.cache_samples(docs, self.model_responses[:2], task_ids, method)
+
+            with self.assertRaisesRegex(ValueError, "Duplicate sample"):
+                cache.get_samples_from_cache(docs, task_ids, method)
 
     def test_cache_directory_structure(self):
         """Test that cache directories are created correctly."""
