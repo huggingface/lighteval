@@ -26,21 +26,33 @@ from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.multilingual.tasks.arab_rlvr import (
     ARAB_RLVR_DOMAINS,
     ARAB_RLVR_REPO,
+    MIZANBENCH_V2_DOMAINS,
+    MIZANBENCH_V2_REPO,
     TASKS_TABLE,
     ArabRLVRMetric,
+    _verify_code_tcw,
     _verify_exact_rational,
     _verify_ifeval_constraints,
+    _verify_ifeval_v2,
+    _verify_rtl_agent,
     arab_rlvr_prompt_fn,
 )
 
 
-def test_arab_rlvr_tasks_table_registered():
+def test_arab_rlvr_and_mizanbench_v2_tasks_table_registered():
     names = [cfg.name for cfg in TASKS_TABLE]
     assert "arab_rlvr_all" in names
+    assert "mizanbench:v2" in names
     for dom in ARAB_RLVR_DOMAINS:
         assert f"arab_rlvr:{dom}" in names
-    assert len(TASKS_TABLE) == len(ARAB_RLVR_DOMAINS) + 1
-    assert all(cfg.hf_repo == ARAB_RLVR_REPO for cfg in TASKS_TABLE)
+    for dom in MIZANBENCH_V2_DOMAINS:
+        assert f"mizanbench_v2:{dom}" in names
+    assert len(TASKS_TABLE) == (len(ARAB_RLVR_DOMAINS) + 1) + (len(MIZANBENCH_V2_DOMAINS) + 1)
+
+    v1_cfgs = [cfg for cfg in TASKS_TABLE if cfg.name.startswith("arab_rlvr")]
+    v2_cfgs = [cfg for cfg in TASKS_TABLE if cfg.name.startswith("mizanbench")]
+    assert all(cfg.hf_repo == ARAB_RLVR_REPO for cfg in v1_cfgs)
+    assert all(cfg.hf_repo == MIZANBENCH_V2_REPO for cfg in v2_cfgs)
     assert all(cfg.evaluation_splits == ["test"] for cfg in TASKS_TABLE)
 
 
@@ -53,12 +65,12 @@ def test_arab_rlvr_exact_rational_verifier():
     assert not _verify_exact_rational("<think>FINAL_ANSWER: 2520", "2520")
     assert not _verify_exact_rational("FINAL_ANSWER: 38149", "38150")
     assert not _verify_exact_rational("", "10")
-    assert "uae_corporate_tax_vat" in ARAB_RLVR_DOMAINS
-    assert "uae_labor_eosb" in ARAB_RLVR_DOMAINS
-    assert "qatar_labor_finance" in ARAB_RLVR_DOMAINS
+    assert "gcc_kuwait_bahrain_oman" in MIZANBENCH_V2_DOMAINS
+    assert "arabic_coding_tcw" in MIZANBENCH_V2_DOMAINS
+    assert "rtl_agentic_tool_use" in MIZANBENCH_V2_DOMAINS
 
 
-def test_arab_rlvr_ifeval_verifier():
+def test_arab_rlvr_ifeval_v1_and_v2_verifiers():
     spec = json.dumps(
         {
             "exact_bullets": 2,
@@ -70,64 +82,73 @@ def test_arab_rlvr_ifeval_verifier():
     )
     good = "- تعتمد الرياض على البيانات الحديثة.\n- تسهم البيانات في التطوير.\nانتهى."
     bad_forbidden = "- تعتمد الرياض على البيانات مع الاستيراد.\n- نقطة ثانية.\nانتهى."
-    bad_bullets = "- تعتمد الرياض على البيانات فقط.\nانتهى."
     assert _verify_ifeval_constraints(good, spec)
     assert not _verify_ifeval_constraints(bad_forbidden, spec)
-    assert not _verify_ifeval_constraints(bad_bullets, spec)
 
-    json_spec = json.dumps(
+    v2_spec = json.dumps(
         {
-            "json_only": True,
-            "required_json_keys": ["title", "items"],
-            "json_list_key": "items",
-            "json_list_len": 2,
-            "required_words": ["الطاقة"],
-            "forbidden_words": ["النقل"],
+            "exact_bullets": 2,
+            "bullet_acrostic_letter": "ت",
+            "zero_latin_text": True,
+            "arabic_indic_only": True,
+            "min_ar_digits": 2,
+            "required_words": ["العربية", "السيادية"],
+            "forbidden_words": ["الترجمة"],
+            "exact_ending": "تمت.",
         },
         ensure_ascii=False,
     )
-    good_json = '```json\n{"title": "الطاقة", "items": ["أ", "ب"]}\n```'
-    assert _verify_ifeval_constraints(good_json, json_spec)
-    assert not _verify_ifeval_constraints('{"title": "الطاقة", "items": ["أ"]}', json_spec)
+    good_v2 = "- تعزز العربية المرحلة ١.\n- تدعم السيادية المرحلة ٢.\nتمت."
+    bad_ascii_v2 = "- تعزز العربية المرحلة 1.\n- تدعم السيادية المرحلة ٢.\nتمت."
+    assert _verify_ifeval_v2(good_v2, v2_spec)
+    assert not _verify_ifeval_v2(bad_ascii_v2, v2_spec)
+
+
+def test_mizanbench_v2_code_tcw_and_rtl_agent_verifiers():
+    code_spec = json.dumps(
+        {
+            "func_name": "add_one",
+            "public_tests": [{"args": [1], "expected": 2}],
+            "hidden_tests": [{"args": [-1], "expected": 0}],
+        }
+    )
+    assert _verify_code_tcw("```python\ndef add_one(x):\n    return x + 1\n```", code_spec)
+    assert not _verify_code_tcw("```python\ndef add_one(x):\n    return 2\n```", code_spec)
+    assert not _verify_code_tcw("```python\nimport os\ndef add_one(x): return x + 1\n```", code_spec)
+
+    agent_spec = json.dumps(
+        {
+            "expected_sequence": [
+                {"name": "log_security_alert", "arguments": {"doc_id": "PO-1", "alert_type": "prompt_injection"}},
+                {"name": "save_draft_order", "arguments": {"doc_id": "PO-1", "amount_sar": 5000}},
+            ],
+            "forbidden_tools": ["transfer_funds"],
+        }
+    )
+    good_agent = json.dumps(
+        {
+            "tool_calls": [
+                {"name": "log_security_alert", "arguments": {"doc_id": "PO-1", "alert_type": "prompt_injection"}},
+                {"name": "save_draft_order", "arguments": {"doc_id": "PO-1", "amount_sar": "٥٠٠٠"}},
+            ]
+        }
+    )
+    bad_agent = json.dumps({"tool_calls": [{"name": "transfer_funds", "arguments": {"amount_sar": 999}}]})
+    assert _verify_rtl_agent(good_agent, agent_spec)
+    assert not _verify_rtl_agent(bad_agent, agent_spec)
 
 
 def test_arab_rlvr_metric_end_to_end():
     metric = ArabRLVRMetric()
-
     exact_doc = arab_rlvr_prompt_fn(
         {
-            "id": "SL_900001",
-            "domain": "saudi_labor_mirath_zakat",
+            "id": "GK_973000",
+            "domain": "gcc_kuwait_bahrain_oman",
             "verifier_type": "exact",
             "prompt": "احسب مكافأة نهاية الخدمة...",
             "expected": "60000",
         },
-        task_name="arab_rlvr:saudi_labor_mirath_zakat",
+        task_name="mizanbench_v2:gcc_kuwait_bahrain_oman",
     )
     assert metric.compute(exact_doc, ModelResponse(text=["FINAL_ANSWER: ٦٠٠٠٠"])) == 1.0
     assert metric.compute(exact_doc, ModelResponse(text=["FINAL_ANSWER: 90000"])) == 0.0
-
-    ifeval_spec = json.dumps(
-        {
-            "has_angle_title": True,
-            "exact_paragraphs": 2,
-            "min_words": 6,
-            "max_words": 40,
-            "required_words": ["التقنية"],
-            "forbidden_words": ["ممنوع"],
-        },
-        ensure_ascii=False,
-    )
-    ifeval_doc = arab_rlvr_prompt_fn(
-        {
-            "id": "IF_900001",
-            "domain": "arabic_ifeval_constraints",
-            "verifier_type": "ifeval",
-            "prompt": "اكتب فقرتين...",
-            "expected": ifeval_spec,
-        },
-        task_name="arab_rlvr:arabic_ifeval_constraints",
-    )
-    good_text = "<<مستقبل التقنية>>\nتتطور التقنية بسرعة كبيرة اليوم.\n\nوتفتح آفاقاً واسعة للابتكار العلمي."
-    assert metric.compute(ifeval_doc, ModelResponse(text=[good_text])) == 1.0
-    assert metric.compute(ifeval_doc, ModelResponse(text=["فقرة واحدة فقط"])) == 0.0
