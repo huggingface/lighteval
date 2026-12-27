@@ -22,26 +22,78 @@
 
 import logging
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import datetime
+from functools import partial
 from typing import Literal
 
 import requests
 from huggingface_hub import HfApi
 from inspect_ai import Epochs, Task, task
 from inspect_ai import eval_set as inspect_ai_eval_set
-from inspect_ai.dataset import hf_dataset
+from inspect_ai.dataset import Sample, hf_dataset
 from inspect_ai.log import bundle_log_dir
+from inspect_ai.model import ChatMessage
 from inspect_ai.scorer import exact
-from inspect_ai.solver import generate, system_message
+from inspect_ai.solver import Generate, Solver, TaskState, generate, solver, system_message
 from pytablewriter import MarkdownTableWriter
 from typer import Argument, Option
 from typing_extensions import Annotated
 
 from lighteval.models.abstract_model import InspectAIModelConfig
-from lighteval.tasks.lighteval_task import LightevalTaskConfig
+from lighteval.tasks.lighteval_task import LightevalTask, LightevalTaskConfig
 
 
 logger = logging.getLogger(__name__)
+
+
+def _question_key(question: str | list[ChatMessage]) -> str | list[ChatMessage]:
+    # Match text across plain and single-user prompts without changing what the model sees.
+    if isinstance(question, str):
+        return question.strip()
+    if len(question) == 1 and question[0].role == "user":
+        content = question[0].content
+        if isinstance(content, str) or all(part.type == "text" for part in content):
+            return question[0].text.strip()
+    # Inspect creates a new message ID even for two identical conversations.
+    return [message.model_copy(update={"id": None}) for message in question]
+
+
+def _held_out_samples(config: LightevalTaskConfig, split: str) -> Iterator[Sample]:
+    load_pool = partial(
+        hf_dataset,
+        path=config.hf_repo,
+        name=config.hf_subset,
+        split=split,
+        sample_fields=config.sample_fields,
+        shuffle=True,
+        seed=42,
+    )
+    # Only grow the seeded prefix if duplicate questions exhaust the initial pool.
+    start, limit = 0, config.num_fewshots + 1
+    while True:
+        try:
+            pool = load_pool(limit=limit)
+        except IndexError:
+            # Inspect 0.3.140 raises instead of clipping the limit to a shorter split.
+            yield from load_pool()[start:]
+            return
+        yield from pool[start:]
+        if len(pool) < limit:
+            return
+        start, limit = limit, limit * 2
+
+
+@solver
+def _fewshot_system_message(examples: list[tuple[str | list[ChatMessage], str]], count: int) -> Solver:
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        current = _question_key(state.input)
+        prompts = [text for question, text in examples if question != current][:count]
+        if len(prompts) < count:
+            raise ValueError(f"Cannot provide {count} few-shot examples excluding the current question.")
+        return await system_message("{examples}", examples="\n\n".join(prompts))(state, generate)
+
+    return solve
 
 
 @task
@@ -65,30 +117,37 @@ def get_inspect_ai_task(
     dataset = hf_dataset(dataset_repo, name=dataset_subset, split=dataset_split, sample_fields=sample_fields)
     if lighteval_task_config.filter is not None:
         dataset = dataset.filter(lighteval_task_config.filter)
-    solver = lighteval_task_config.solver or [
+    solvers = lighteval_task_config.solver or [
         generate(cache=True),
     ]
     scorers = lighteval_task_config.scorer or exact()
     # TODO: have per task epoch and epoch reducer
 
-    if lighteval_task_config.num_fewshots > 0:
-        name += f"_{lighteval_task_config.num_fewshots}_shots"
-        # TODO: use fewshot split
-        fewshots = hf_dataset(
-            path=dataset_repo,
-            name=dataset_subset,
-            split=dataset_split,
-            sample_fields=sample_fields,
-            shuffle=True,
-            seed=42,
-            limit=lighteval_task_config.num_fewshots,
-        )
-        solver.insert(
-            0,
-            system_message("\n\n".join([lighteval_task_config.sample_to_fewshot(sample) for sample in fewshots])),
-        )
+    num_fewshots = lighteval_task_config.num_fewshots
+    if num_fewshots > 0:
+        if lighteval_task_config.sample_to_fewshot is None:
+            raise ValueError(f"Task {name} has no few-shot formatter for Inspect.")
+        name += f"_{num_fewshots}_shots"
+        fewshot_split = LightevalTask(lighteval_task_config).fewshot_split or dataset_split
+        if fewshot_split == dataset_split:
+            # Reuse the filtered samples and shuffle a copy to preserve evaluation order.
+            pool = dataset[:]
+            pool.shuffle(seed=42)
+        else:
+            pool = _held_out_samples(lighteval_task_config, fewshot_split)
 
-    return Task(dataset=dataset, solver=solver, scorer=scorers, name=name, epochs=Epochs(epochs, epochs_reducer))
+        # Keep one spare so the current question can be replaced even if splits overlap.
+        examples = []
+        for sample in pool:
+            key = _question_key(sample.input)
+            if any(key == other for other, _ in examples):
+                continue
+            examples.append((key, lighteval_task_config.sample_to_fewshot(sample)))
+            if len(examples) > num_fewshots:
+                break
+        solvers = [_fewshot_system_message(examples, num_fewshots), *solvers]
+
+    return Task(dataset=dataset, solver=solvers, scorer=scorers, name=name, epochs=Epochs(epochs, epochs_reducer))
 
 
 def push_to_hub(bundle_dir: str, repo_id: str, public: bool = False):
