@@ -22,6 +22,7 @@
 
 import logging
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import datetime
 from functools import partial
 from typing import Literal
@@ -30,7 +31,7 @@ import requests
 from huggingface_hub import HfApi
 from inspect_ai import Epochs, Task, task
 from inspect_ai import eval_set as inspect_ai_eval_set
-from inspect_ai.dataset import hf_dataset
+from inspect_ai.dataset import Sample, hf_dataset
 from inspect_ai.log import bundle_log_dir
 from inspect_ai.model import ChatMessage
 from inspect_ai.scorer import exact
@@ -56,6 +57,31 @@ def _question_key(question: str | list[ChatMessage]) -> str | list[ChatMessage]:
             return question[0].text.strip()
     # Inspect creates a new message ID even for two identical conversations.
     return [message.model_copy(update={"id": None}) for message in question]
+
+
+def _held_out_samples(config: LightevalTaskConfig, split: str) -> Iterator[Sample]:
+    load_pool = partial(
+        hf_dataset,
+        path=config.hf_repo,
+        name=config.hf_subset,
+        split=split,
+        sample_fields=config.sample_fields,
+        shuffle=True,
+        seed=42,
+    )
+    # Only grow the seeded prefix if duplicate questions exhaust the initial pool.
+    start, limit = 0, config.num_fewshots + 1
+    while True:
+        try:
+            pool = load_pool(limit=limit)
+        except IndexError:
+            # Inspect 0.3.140 raises instead of clipping the limit to a shorter split.
+            yield from load_pool()[start:]
+            return
+        yield from pool[start:]
+        if len(pool) < limit:
+            return
+        start, limit = limit, limit * 2
 
 
 @solver
@@ -108,26 +134,13 @@ def get_inspect_ai_task(
             pool = dataset[:]
             pool.shuffle(seed=42)
         else:
-            load_pool = partial(
-                hf_dataset,
-                path=dataset_repo,
-                name=dataset_subset,
-                split=fewshot_split,
-                sample_fields=sample_fields,
-                shuffle=True,
-                seed=42,
-            )
-            try:
-                pool = load_pool(limit=num_fewshots + 1)
-            except IndexError:
-                # Inspect 0.3.140 raises when the requested limit exceeds the split size.
-                pool = load_pool(limit=num_fewshots)
+            pool = _held_out_samples(lighteval_task_config, fewshot_split)
 
         # Keep one spare so the current question can be replaced even if splits overlap.
         examples = []
         for sample in pool:
             key = _question_key(sample.input)
-            if fewshot_split == dataset_split and any(key == other for other, _ in examples):
+            if any(key == other for other, _ in examples):
                 continue
             examples.append((key, lighteval_task_config.sample_to_fewshot(sample)))
             if len(examples) > num_fewshots:

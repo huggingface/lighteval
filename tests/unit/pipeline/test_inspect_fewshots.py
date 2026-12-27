@@ -138,6 +138,23 @@ def test_inspect_replaces_overlapping_train_example(loaded_splits):
         assert examples.count("ANSWER:") == 2
 
 
+@pytest.mark.parametrize("strict_limit", [False, True])
+def test_inspect_repeated_train_overlap(monkeypatch, strict_limit):
+    def load_dataset(path, *, split, sample_fields, limit=None, **kwargs):
+        # The first three shuffled training rows contain two copies of the scored question.
+        questions = ["A", "D"] if split == "test" else ["A", " A ", "B", "C"]
+        if strict_limit and limit is not None and limit > len(questions):
+            raise IndexError("limit exceeds split size")
+        return MemoryDataset([sample_fields({"question": q, "answer": "solution #### 0"}) for q in questions[:limit]])
+
+    monkeypatch.setattr(main_inspect, "hf_dataset", load_dataset)
+    config = replace(gsm8k, num_fewshots=2, sample_to_fewshot=lambda sample: sample.input)
+    task = main_inspect.get_inspect_ai_task(config)
+
+    assert examples_for(task, task.dataset[0]) == "B\n\nC"
+    assert examples_for(task, task.dataset[1]) == "A\n\nB"
+
+
 def test_inspect_held_out_split_fits_exactly(loaded_splits):
     task = main_inspect.get_inspect_ai_task(replace(gsm8k, num_fewshots=5))
     assert examples_for(task, task.dataset[0]).count("train question") == 5
