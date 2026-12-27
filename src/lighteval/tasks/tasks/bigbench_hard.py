@@ -15,6 +15,9 @@ reasoning
 paper:
 """
 
+import hashlib
+import random
+from functools import partial
 from string import ascii_uppercase
 
 from inspect_ai.dataset import Sample
@@ -26,29 +29,46 @@ from lighteval.tasks.lighteval_task import LightevalTaskConfig
 from lighteval.tasks.requests import Doc
 
 
-def bbh_prompt(line, task_name: str = None):
+def _shuffle_choices(line: dict) -> tuple[list[str], int]:
+    """Deterministically shuffle the choices and return the new gold index."""
+    choices = line["choices"]
+    # Seed from the question so the order doesn't depend on process hash randomization or target_idx.
+    seed = hashlib.sha256(line["input"].encode("utf-8")).digest()
+    order = list(range(len(choices)))
+    random.Random(seed).shuffle(order)
+    return [choices[index] for index in order], order.index(line["target_idx"])
+
+
+def bbh_prompt(line, task_name: str = None, shuffle_choices: bool = False):
     line = {k: v for k, v in line.items() if v is not None}
+    if shuffle_choices:
+        choices, gold_index = _shuffle_choices(line)
+    else:
+        choices, gold_index = list(line["choices"]), line["target_idx"]
 
     query = line.get("task_prefix", "")
     query += line.get("example_input_prefix", "\nQuestion: ")
     query += line["input"]
     query += line.get("choice_prefix", "\n  Choices: ")
-    query += "".join([f"\n{key}. {choice}" for key, choice in zip(ascii_uppercase, line["choices"])])
+    query += "".join([f"\n{key}. {choice}" for key, choice in zip(ascii_uppercase, choices)])
     query += line.get("example_output_prefix", "\nAnswer: ")
 
     return Doc(
         task_name=task_name,
         query=query,
-        choices=list(ascii_uppercase[: len(line["choices"])]),
-        gold_index=line["target_idx"],
+        choices=list(ascii_uppercase[: len(choices)]),
+        gold_index=gold_index,
         instruction=line.get("task_prefix", None),
     )
 
 
-def record_to_sample(record):
+def record_to_sample(record, shuffle_choices: bool = False):
     query = f"{record.get('task_prefix', '')}\n{record['input']}"
-    target = ascii_uppercase[record["target_idx"]]
-    choices = record["choices"]
+    if shuffle_choices:
+        choices, gold_index = _shuffle_choices(record)
+    else:
+        choices, gold_index = list(record["choices"]), record["target_idx"]
+    target = ascii_uppercase[gold_index]
 
     return Sample(input=query, target=target, choices=choices)
 
@@ -73,7 +93,7 @@ causal_judgment = LightevalTaskConfig(
 
 date_understanding = LightevalTaskConfig(
     name="bigbench_hard:date_understanding",
-    prompt_function=bbh_prompt,
+    prompt_function=partial(bbh_prompt, shuffle_choices=True),
     hf_repo="lighteval/bbh",
     hf_subset="date_understanding",
     hf_avail_splits=["train"],
@@ -83,8 +103,8 @@ date_understanding = LightevalTaskConfig(
     generation_size=-1,
     metrics=[Metrics.loglikelihood_acc],
     stop_sequence=["</s>", "Q=", "\n\n"],
-    version=0,
-    sample_fields=record_to_sample,
+    version=1,
+    sample_fields=partial(record_to_sample, shuffle_choices=True),
     solver=[multiple_choice(cache=True)],
     scorer=choice(),
 )
@@ -307,7 +327,7 @@ sports_understanding = LightevalTaskConfig(
 
 temporal_sequences = LightevalTaskConfig(
     name="bigbench_hard:temporal_sequences",
-    prompt_function=bbh_prompt,
+    prompt_function=partial(bbh_prompt, shuffle_choices=True),
     hf_repo="lighteval/bbh",
     hf_subset="temporal_sequences",
     hf_avail_splits=["train"],
@@ -317,8 +337,8 @@ temporal_sequences = LightevalTaskConfig(
     generation_size=-1,
     metrics=[Metrics.loglikelihood_acc],
     stop_sequence=["</s>", "Q=", "\n\n"],
-    version=0,
-    sample_fields=record_to_sample,
+    version=1,
+    sample_fields=partial(record_to_sample, shuffle_choices=True),
     solver=[multiple_choice(cache=True)],
     scorer=choice(),
 )
