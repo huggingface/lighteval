@@ -282,7 +282,7 @@ def lazy_latex_regex(latex_config: LatexExtractionConfig, language: Language) ->
 
 @lru_cache(maxsize=10)
 def lazy_indices_regex(
-    indices_config: IndicesExtractionConfig, len_choices: int, language: Language
+    indices_config: IndicesExtractionConfig, len_choices: int | None, language: Language
 ) -> list[tuple[re.Pattern[str], int]]:
     translation_literal = TRANSLATION_LITERALS[language]
     # First get indices to predict
@@ -345,7 +345,7 @@ def lazy_indices_regex(
 
 
 def get_extraction_regexes_inspect(
-    target_types: Sequence[ExtractionTarget], language: Language, len_choices: int = 1
+    target_types: Sequence[ExtractionTarget], language: Language, len_choices: int | None = None
 ) -> list[tuple[list[tuple[re.Pattern[str], int]], ExtractionTarget]]:
     """Get extraction regexes for inspect AI.
     Temporary implementation.
