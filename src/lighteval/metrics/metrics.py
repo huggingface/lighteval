@@ -123,10 +123,14 @@ def multichoice_scorer():
     extraction_mode = "first_match"
     timeout_seconds = 5
 
-    gold_extraction_regexes = get_extraction_regexes_inspect(gold_extraction_target, language)
-    pred_extraction_regexes = get_extraction_regexes_inspect(pred_extraction_target, language)
-
     async def score(state: TaskState, target: Target):
+        len_choices = len(state.choices) if state.choices else None
+        gold_extraction_regexes = get_extraction_regexes_inspect(
+            gold_extraction_target, language, len_choices=len_choices
+        )
+        pred_extraction_regexes = get_extraction_regexes_inspect(
+            pred_extraction_target, language, len_choices=len_choices
+        )
         extracted_predictions = extract_target_from_pred(
             state.output.completion, pred_extraction_regexes, fallback_mode, extraction_mode, timeout_seconds
         )
@@ -135,7 +139,7 @@ def multichoice_scorer():
         )
         return Score(
             # Correct or Incorrect, used by inspect-ai backend
-            value="C" if extracted_predictions == extracted_gold else "I",
+            value="C" if extracted_gold and extracted_predictions == extracted_gold else "I",
             explanation=state.output.completion,
             answer=str(extracted_predictions),
         )
