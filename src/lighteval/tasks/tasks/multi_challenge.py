@@ -50,19 +50,20 @@ The criteria that the model response must meet is as follows. Be VERY STRICT!:
 {criterion}
 </CRITERIA>
 
-Print your reasoning followed by your verdict, either "YES" or "NO"."""
+Print your reasoning, then put your verdict on a separate final line in the format "Verdict: YES" or "Verdict: NO"."""
 
 
 @scorer(metrics=[accuracy(), stderr()])
 def multi_challenge_scorer():
     base_scorer = model_graded_fact(
         template=JUDGE_PROMPT,
-        grade_pattern=r"\b(YES|NO)\b",
+        # The reasoning can mention either label. Only the final verdict decides the score.
+        grade_pattern=r"(?im)^[ \t]*(?:Verdict:[ \t]*)?(YES|NO)[.!]?[ \t]*\s*\Z",
     )
 
     async def score(state: TaskState, target: Target):
         score = await base_scorer(state, target)
-        judge_verdict = score.value.upper() if score.value else None
+        judge_verdict = score.value.upper() if isinstance(score.value, str) else None
 
         if not judge_verdict or judge_verdict not in ["YES", "NO"]:
             return Score(
@@ -124,7 +125,7 @@ multi_challenge = LightevalTaskConfig(
     few_shots_select=None,
     generation_size=2048,
     stop_sequence=[],
-    version=0,
+    version=1,
     metrics=[],  # Metrics are defined in the scorer decorator for inspect-ai tasks
     sample_fields=record_to_sample,
     solver=[generate(cache=True)],
