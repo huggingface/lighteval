@@ -1347,10 +1347,7 @@ class IndentStairsChecker(Instruction):
 
     def check_following(self, value):
         """Checks if the response incrementally indents each new line."""
-        lines = value.split("\n")
-        for line in lines:
-            if not line.strip():
-                lines.remove(line)
+        lines = [line for line in value.split("\n") if line.strip()]
         for i in range(len(lines) - 1):
             if len(lines[i + 1]) - len(lines[i + 1].lstrip(" ")) <= len(lines[i]) - len(lines[i].lstrip(" ")):
                 return False
