@@ -24,6 +24,7 @@
 # We kept it because it's very fast - however, we renamed the variables
 # and added documentation
 
+import functools
 import logging
 import math
 import os
@@ -38,6 +39,12 @@ from tqdm import tqdm
 logger = logging.getLogger(__name__)
 
 LIGHTEVAL_DISABLE_TQDM = int(os.environ.get("LIGHTEVAL_DISABLE_TQDM", "0"))
+
+
+def _get_callable_name(func: Callable) -> str:
+    while isinstance(func, functools.partial):
+        func = func.func
+    return getattr(func, "__name__", type(func).__name__)
 
 
 def _stddev(arr):
@@ -84,7 +91,7 @@ def bootstrap_stderr(metric: Callable, population: list, number_experiments: int
     number_draws = min(1000, number_experiments)
     number_seeds = number_experiments // number_draws
 
-    logger.info(f"Bootstrapping {metric.__name__}'s stderr with {number_seeds} seeds.")
+    logger.info(f"Bootstrapping {_get_callable_name(metric)}'s stderr with {number_seeds} seeds.")
     for seed in range(number_seeds):
         # sample w replacement
         res.extend(_bootstrap_internal(metric=metric, number_draws=number_draws)((population, seed)))
@@ -94,7 +101,7 @@ def bootstrap_stderr(metric: Callable, population: list, number_experiments: int
 
 def get_stderr_function(aggregation: Callable, number_experiments: int = 1000):
     # Mean stderr can be computed trivially
-    if "mean" in aggregation.__name__:
+    if "mean" in _get_callable_name(aggregation):
         return mean_stderr
 
     # For other metrics, we bootstrap the stderr by sampling
@@ -112,7 +119,7 @@ def bootstrap_stderr_scipy(metric: Callable, population: list, number_experiment
     Same as bootstrap_stderr, but uses scipy.
     It's kept for archive, as it overflows for big datasets
     """
-    logger.info(f"Bootstrapping {metric.__name__}'s stderr.")
+    logger.info(f"Bootstrapping {_get_callable_name(metric)}'s stderr.")
     res = bootstrap(
         data=[population],
         statistic=metric,
