@@ -30,7 +30,7 @@ from lighteval.metrics.dynamic_metrics import (
     NormalizedMultiChoiceProbMetric,
     ProbabilityMetric,
 )
-from lighteval.metrics.metrics_sample import ExactMatches
+from lighteval.metrics.metrics_sample import ExactMatches, PassAtK
 from lighteval.metrics.normalizations import LogProbCharNorm, helm_normalizer
 from lighteval.models.model_output import ModelResponse
 from lighteval.tasks.requests import Doc
@@ -326,6 +326,20 @@ class TestBaseMetrics:
             model_response=model_response,
         )
         assert result[em_metric.metric_name] == 0
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_pass_at_k_infers_sample_count_per_response(self, reverse):
+        doc = Doc(query="Label?", choices=["yes"], gold_index=0)
+        metric = PassAtK(k=1)
+        cases = [(["yes", "no"], 0.5), (["no", "no", "yes", "no"], 0.25)]
+        for predictions, expected in reversed(cases) if reverse else cases:
+            assert metric.compute(doc, ModelResponse(text=predictions)) == pytest.approx(expected)
+        assert metric.num_samples() == 1
+
+    def test_pass_at_k_respects_explicit_sample_limit(self):
+        doc = Doc(query="Label?", choices=["yes"], gold_index=0)
+        metric = PassAtK(k=1, n=2)
+        assert metric.compute(doc, ModelResponse(text=["no", "no", "yes"])) == 0
 
     @pytest.mark.skip(reason="Need to understand what it does.")
     def test_pass_at_k_estimator(self):

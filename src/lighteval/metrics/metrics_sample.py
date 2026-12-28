@@ -1292,10 +1292,7 @@ class PassAtK(SamplingMetric, SampleLevelComputation):
             raise Exception("Cannot compute pass@k with several golds")
 
         predictions = model_response.final_text
-        if self.n is None:
-            self.n = len(predictions)
-            logger.warning("n undefined in the pass@k. We assume it's the same as the sample's number of predictions.")
-        elif len(predictions) < self.n:
+        if self.n is not None and len(predictions) < self.n:
             logger.warning(f"Number of predictions is less than {self.n} for pass@k.")
 
         processed_choices = [self.preprocess(g) for g in doc.choices]
@@ -1317,11 +1314,12 @@ class PassAtK(SamplingMetric, SampleLevelComputation):
 
     def pass_at_k(self, all_scores: list[int]) -> float:
         """Algo from https://arxiv.org/pdf/2107.03374"""
+        n = self.n if self.n is not None else len(all_scores)
         c: int = all_scores.count(1)
-        if self.n - c < self.k:
+        if n - c < self.k:
             return 1.0
 
-        return 1.0 - np.prod(1.0 - self.k / np.arange(self.n - c + 1, self.n + 1))
+        return 1.0 - np.prod(1.0 - self.k / np.arange(n - c + 1, n + 1))
 
     def num_samples(self):
         return self.n if self.n is not None else self.k
