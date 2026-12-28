@@ -1146,3 +1146,25 @@ def test_math_extraction_additional_cases(gold, pred, expected):
 )
 def test_math_numina_cases(gold, pred, expected):
     assert compare_strings(gold, pred, match_types=["latex", "expr"]) == expected
+
+
+@pytest.mark.parametrize(
+    "gold,pred,expected",
+    [
+        # Unicode multiplication and division operators matched by lazy_expr_regex
+        ("12", "The answer is 3 × 4", 1),
+        ("12", "3 × 4", 1),
+        ("0.5", "The answer is 1 ÷ 2", 1),
+        ("1/2", "1 ÷ 2", 1),
+        ("2", "6 ÷ 3", 1),
+        ("20", "The answer is (2 + 3) × 4", 1),
+        ("8", "Answer: 2 × 3 + 4 ÷ 2", 1),
+        # Guard against false positives from falling back to the trailing operand
+        ("4", "The answer is 3 × 4", 0),
+        ("2", "The answer is 1 ÷ 2", 0),
+        # Equations ending with the final numeric result still extract the right-hand value
+        ("12", "Therefore, 3 × 4 = 12.", 1),
+    ],
+)
+def test_expr_unicode_operators(gold, pred, expected):
+    assert compare_strings(gold, pred, match_types=["expr"]) == expected

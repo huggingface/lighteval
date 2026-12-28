@@ -449,7 +449,8 @@ def extract_expr(match: re.Match, timeout_seconds: int) -> tuple[str | sympy.Exp
     # Remove new lines and spaces
     if expr:
         try:
-            return parse_expr_with_timeout(expr.replace("\n", " ").replace("^", "**"), timeout_seconds), expr
+            normalized_expr = expr.replace("\n", " ").replace("^", "**").replace("×", "*").replace("÷", "/")
+            return parse_expr_with_timeout(normalized_expr, timeout_seconds), expr
         except Exception:  # noqa: E722
             pass
     return None, expr
