@@ -129,8 +129,9 @@ class VLLMModelConfig(ModelConfig):
             Whether to trust remote code when loading models. Defaults to False.
         add_special_tokens (bool):
             Whether to add special tokens during tokenization. Defaults to True.
-        multichoice_continuations_start_space (bool):
-            Whether to add a space before multiple choice continuations. Defaults to True.
+        multichoice_continuations_start_space (bool | None):
+            Whether to add a space before multiple choice continuations. If None, uses model default.
+            True forces adding space, False removes leading space if present.
         pairwise_tokenization (bool):
             Whether to tokenize context and continuation separately for loglikelihood evals. Defaults to False.
         max_num_seqs (PositiveInt):
@@ -184,9 +185,9 @@ class VLLMModelConfig(ModelConfig):
     seed: NonNegativeInt = 1234
     trust_remote_code: bool = False
     add_special_tokens: bool = True
-    multichoice_continuations_start_space: bool = (
-        True  # whether to add a space at the start of each continuation in multichoice generation
-    )
+    # None leaves continuations untouched; True/False force/remove a leading
+    # space. (Previously defaulted to True but was never applied.)
+    multichoice_continuations_start_space: bool | None = None
     pairwise_tokenization: bool = False  # whether to tokenize the context and continuation separately or together.
     max_num_seqs: PositiveInt = 128  # maximum number of sequences per iteration; This variable and `max_num_batched_tokens` effectively control the batch size at prefill stage. See https://github.com/vllm-project/vllm/issues/2492 for detailed explaination.
     max_num_batched_tokens: PositiveInt = 2048  # maximum number of tokens per batch

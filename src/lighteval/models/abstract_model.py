@@ -324,6 +324,17 @@ class LightevalModel(ABC):
                 continuations = [context[-n_spaces:] + cont for cont in continuations]
                 context = context[:-n_spaces]
 
+        # Honour an explicit multichoice_continuations_start_space setting:
+        # True forces a leading space on each continuation, False strips it.
+        # None (the default) leaves continuations untouched, preserving the
+        # current scoring. This runs after the trailing-space handling above
+        # so an explicit False also removes a space moved from the context.
+        start_space = getattr(self, "multichoice_continuations_start_space", None)
+        if start_space is True:
+            continuations = [cont if cont.startswith(" ") else " " + cont for cont in continuations]
+        elif start_space is False:
+            continuations = [cont.lstrip(" ") for cont in continuations]
+
         if pairwise:
             # We don't add special tokens to the continuation as if bos is added
             # models tend to to completely ignore a context

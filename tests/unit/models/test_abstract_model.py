@@ -57,3 +57,36 @@ def test_tok_encode_pair_move_trailing_context_space():
     model.move_trailing_context_space = False
     _, cont_kept = model.tok_encode_pair(context, continuation, pairwise=True)
     assert cont_kept == bare
+
+
+def test_tok_encode_pair_multichoice_continuations_start_space():
+    model = DummyModel(config=DummyModelConfig(seed=42))
+    # BPE tokenizer where " Paris" ("ĠParis") differs from "Paris".
+    model._tokenizer = AutoTokenizer.from_pretrained("gpt2")
+    context = "Answer:"
+    bare = [model.tok_encode("Paris", add_special_tokens=False)]
+    spaced = [model.tok_encode(" Paris", add_special_tokens=False)]
+    assert bare != spaced
+
+    # None (default): continuations are left untouched.
+    model.multichoice_continuations_start_space = None
+    _, cont = model.tok_encode_pair(context, ["Paris"], pairwise=True)
+    assert cont == bare
+    _, cont = model.tok_encode_pair(context, [" Paris"], pairwise=True)
+    assert cont == spaced
+
+    # True: a leading space is forced.
+    model.multichoice_continuations_start_space = True
+    _, cont = model.tok_encode_pair(context, ["Paris"], pairwise=True)
+    assert cont == spaced
+    _, cont = model.tok_encode_pair(context, [" Paris"], pairwise=True)
+    assert cont == spaced
+
+    # False: a leading space is stripped, including one moved from a
+    # trailing context space.
+    model.multichoice_continuations_start_space = False
+    _, cont = model.tok_encode_pair(context, [" Paris"], pairwise=True)
+    assert cont == bare
+    _, cont = model.tok_encode_pair("Answer: ", ["Paris"], pairwise=True)
+    assert cont == bare
+
