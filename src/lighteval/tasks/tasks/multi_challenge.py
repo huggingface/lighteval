@@ -53,6 +53,21 @@ The criteria that the model response must meet is as follows. Be VERY STRICT!:
 Print your reasoning, then put your verdict on a separate final line in the format "Verdict: YES" or "Verdict: NO"."""
 
 
+def _judge_verdict(score: Score) -> str | None:
+    if isinstance(score.value, str):
+        return score.value.upper()
+
+    # Inspect counts raw votes before we uppercase them. Mixed-case votes
+    # can split a strict majority. Unparseable votes still count in the total.
+    panel = (score.metadata or {}).get("panel")
+    if isinstance(panel, dict) and isinstance(votes := panel.get("votes"), list):
+        labels = [vote.upper() for vote in votes if isinstance(vote, str)]
+        for label in ("YES", "NO"):
+            if labels.count(label) * 2 > len(votes):
+                return label
+    return None
+
+
 @scorer(metrics=[accuracy(), stderr()])
 def multi_challenge_scorer():
     base_scorer = model_graded_fact(
@@ -63,7 +78,7 @@ def multi_challenge_scorer():
 
     async def score(state: TaskState, target: Target):
         score = await base_scorer(state, target)
-        judge_verdict = score.value.upper() if isinstance(score.value, str) else None
+        judge_verdict = _judge_verdict(score)
 
         if not judge_verdict or judge_verdict not in ["YES", "NO"]:
             return Score(
