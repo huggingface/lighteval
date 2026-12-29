@@ -39,14 +39,28 @@ def inspect(
     custom_tasks: custom_tasks.type = custom_tasks.default,
     num_samples: Annotated[int, Option(help="Number of samples to display")] = 10,
     show_config: Annotated[bool, Option(help="Will display the full task config")] = False,
+    show_prompt: Annotated[
+        bool, Option(help="Show evaluation prompts including the task's few-shot examples")
+    ] = False,
+    tokenizer: Annotated[
+        str | None, Option(help="Tokenizer name or path for prompt formatting and token counts")
+    ] = None,
+    max_length: Annotated[int | None, Option(min=1, help="Left-truncate the prompt to this many tokens")] = None,
 ):
-    """Inspect a tasks"""
+    """Inspect raw samples or preview the prompts used for evaluation."""
     from dataclasses import asdict
     from pprint import pformat
 
     from rich import print
 
     from lighteval.tasks.registry import Registry
+
+    if max_length is not None and not tokenizer:
+        raise typer.BadParameter("--max-length requires --tokenizer")
+    if tokenizer and not show_prompt:
+        raise typer.BadParameter("--tokenizer requires --show-prompt")
+
+    manager = _prompt_manager(tokenizer) if show_prompt else None
 
     registry = Registry(tasks=tasks, custom_tasks=custom_tasks, load_multilingual=load_multilingual)
 
@@ -57,11 +71,46 @@ def inspect(
         if show_config:
             print("-" * 10, "CONFIG")
             task.config.print()
-        for ix, sample in enumerate(task.eval_docs()[: int(num_samples)]):
+        if show_prompt and num_samples <= 0:
+            continue
+        samples = task.get_docs(max_samples=num_samples) if show_prompt else task.eval_docs()[:num_samples]
+        for ix, sample in enumerate(samples):
             if ix == 0:
                 print("-" * 10, "SAMPLES")
             print(f"-- sample {ix} --")
-            print(pformat(asdict(sample), indent=2))
+            if manager is None:
+                print(pformat(asdict(sample), indent=2))
+                continue
+
+            _print_prompt(manager.prepare_prompt(sample), manager.tokenizer, max_length)
+
+
+def _prompt_manager(tokenizer: str | None):
+    from lighteval.tasks.prompt_manager import PromptManager
+
+    prompt_tokenizer = None
+    if tokenizer:
+        from transformers import AutoTokenizer
+
+        prompt_tokenizer = AutoTokenizer.from_pretrained(tokenizer, truncation_side="left")
+    return PromptManager(
+        tokenizer=prompt_tokenizer,
+        use_chat_template=prompt_tokenizer is not None and prompt_tokenizer.chat_template is not None,
+    )
+
+
+def _print_prompt(prompt: str, tokenizer, max_length: int | None):
+    if tokenizer is not None:
+        total = len(tokenizer.encode(prompt))
+        if max_length is not None and total > max_length:
+            ids = tokenizer.encode(prompt, truncation=True, max_length=max_length)
+            if len(ids) > max_length:
+                raise typer.BadParameter("--max-length is too small for the tokenizer's special tokens")
+            prompt = tokenizer.decode(ids)
+            typer.echo(f"Showing {len(ids)} of {total} tokens (left truncated)")
+        else:
+            typer.echo(f"{total} tokens")
+    typer.echo(prompt)
 
 
 @app.command()

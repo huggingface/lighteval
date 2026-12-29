@@ -40,3 +40,26 @@ Example:
 ```bash
 lighteval tasks inspect truthfulqa:mc
 ```
+
+To preview the text sent to a model, add `--show-prompt`. The number after
+`|` selects the few-shot count. Quote the task name so the shell treats it
+as one argument.
+
+```bash
+lighteval tasks inspect 'gsm8k|2' --show-prompt --num-samples 1
+```
+
+This uses the evaluation sampler, so the order can differ from the raw
+samples shown by default. Without a tokenizer the preview is plain text.
+
+Pass a tokenizer name or local path to apply its chat template if available
+and count tokens. This loads no model weights. To see what fits in a prompt
+budget, add `--max-length` in tokens.
+
+```bash
+lighteval tasks inspect 'gsm8k|2' --show-prompt --num-samples 1 --tokenizer gpt2 --max-length 128
+```
+
+The preview truncates from the left and reports the number of tokens kept.
+Omit `--max-length` to see the full prompt. The budget covers only the prompt.
+Allow extra space for generation when choosing a limit.
