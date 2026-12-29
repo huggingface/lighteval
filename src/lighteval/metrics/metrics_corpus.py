@@ -102,12 +102,15 @@ class CorpusLevelF1Score(CorpusLevelComputation):
             fscore = sklearn.metrics.f1_score(golds, preds, average=self.average)
             return np.max(fscore)
 
-        # Multi f1
+        # Multi f1: mean of the one-vs-rest F1 of each class
         f1s = []
         for i in range(self.num_classes):
             f1s.append(
                 sklearn.metrics.f1_score(
-                    y_true=[g == i for g in golds], y_pred=[p == i for p in preds], average=self.average
+                    y_true=[g == i for g in golds],
+                    y_pred=[p == i for p in preds],
+                    average="binary",
+                    zero_division=0,
                 )
             )
         return float(np.mean(f1s))
