@@ -25,10 +25,6 @@ from lighteval.tasks.multilingual.tasks.swiss_legal.prompts import (
 from lighteval.tasks.requests import Doc, SamplingMethod
 
 
-# Deterministic shuffle for MCQ choice order so runs are reproducible.
-_LEXAM_RNG = random.Random(42)
-
-
 def create_translation_pairs(langs_list: list) -> list[tuple]:
     """
     Create all possible translation pairs from a given list of languages.
@@ -366,7 +362,8 @@ def _build_lexam_mcq_prompt_fn(with_idk: bool) -> Callable[[dict, str], Doc]:
         choice_list = line["choices"] if isinstance(line["choices"], list) else ast.literal_eval(line["choices"])
         correct = choice_list[line["gold"]]
         shuffled = choice_list.copy()
-        _LEXAM_RNG.shuffle(shuffled)
+        # Keep the same choice labels across task orders and IDK variants.
+        random.Random(line.get("id") or line["question"]).shuffle(shuffled)
         gold_index = shuffled.index(correct)
 
         letters = string.ascii_uppercase[: len(shuffled) + (1 if with_idk else 0)]
@@ -440,6 +437,7 @@ class LEXamMCQTask(LightevalTaskConfig):
             generation_size=LEXAM_GENERATION_SIZE,
             stop_sequence=LEXAM_STOP_SEQUENCES,
             metrics=[get_lexam_mcq_metric(with_idk=with_idk)],
+            version=1,  # Invalidate cached responses for the previous choice order.
         )
 
 
