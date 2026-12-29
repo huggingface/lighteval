@@ -342,29 +342,29 @@ SLDS_JUDGE_USER_PROMPT = dedent(
 
     1. Analyze the Model-Generated Headnote in comparison to the Official Headnote for each category.
     2. Provide a short explanation for your evaluation in each category.
-    3. Conclude each category with a score in the exact format: CATEGORYNAME_SCORE: [X], where X is an integer from 1 to 3.
+    3. End each category with CATEGORYNAME_SCORE: X on its own line. Replace X with a single digit from 1 to 3 without brackets.
 
     Required Output Format:
 
     ACCURACY_FAITHFULNESS:
     Analysis: [Your concise analysis here]
-    ACCURACY_FAITHFULNESS_SCORE: [X]
+    ACCURACY_FAITHFULNESS_SCORE: X
 
     COMPLETENESS_RELEVANCE:
     Analysis: [Your concise analysis here]
-    COMPLETENESS_RELEVANCE_SCORE: [X]
+    COMPLETENESS_RELEVANCE_SCORE: X
 
     CLARITY_COHERENCE:
     Analysis: [Your concise analysis here]
-    CLARITY_COHERENCE_SCORE: [X]
+    CLARITY_COHERENCE_SCORE: X
 
     ARTICLES:
     Analysis: [Your concise analysis here]
-    ARTICLES_SCORE: [X]
+    ARTICLES_SCORE: X
 
     CONSIDERATIONS:
     Analysis: [Your concise analysis here]
-    CONSIDERATIONS_SCORE: [X]
+    CONSIDERATIONS_SCORE: X
 
     Please adhere strictly to this structure.
 
