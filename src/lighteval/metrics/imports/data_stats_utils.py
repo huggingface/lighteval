@@ -149,13 +149,16 @@ class Fragments:
         """Raw procedure for matching summary in text, described in paper."""
         self._matches = []
 
-        a_start = b_start = 0
+        a_start = 0
 
         while a_start < len(a):
             best_match = None
             best_match_length = 0
 
-            while b_start < len(b):
+            # A longer fragment can start inside a shorter match.
+            for b_start in range(len(b)):
+                if best_match_length >= min(len(a) - a_start, len(b) - b_start):
+                    break
                 if a[a_start] == b[b_start]:
                     a_end = a_start
                     b_end = b_start
@@ -169,13 +172,6 @@ class Fragments:
                     if length > best_match_length:
                         best_match = Fragments.Match(a_start, b_start, length)
                         best_match_length = length
-
-                    b_start = b_end
-
-                else:
-                    b_start += 1
-
-            b_start = 0
 
             if best_match:
                 if best_match_length > 0:
