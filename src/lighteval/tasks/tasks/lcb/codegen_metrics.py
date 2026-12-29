@@ -634,7 +634,8 @@ def compute_metrics_from_results(results, k_list: list[int] = [1, 5]) -> dict[st
         all_correct = []
         for generation in res:
             gen = np.array(generation)
-            all_correct.append(np.all(gen > 0))
+            # An empty verdict list is an attempt with no passing tests.
+            all_correct.append(gen.size > 0 and np.all(gen > 0))
         task_ids.append(task_id)
         total.append(len(all_correct))
         correct.append(sum(all_correct))
