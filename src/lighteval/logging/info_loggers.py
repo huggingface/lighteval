@@ -295,6 +295,9 @@ class DetailsLogger:
         for task_name, _ in self.details.items():
             self.compiled_details[task_name].hashes = asdict(self.compiled_hashes[task_name])
 
+        if not self.compiled_details:
+            return
+
         hash_types: list[str] = list(self.compiled_details.values())[0].hashes.keys()
 
         for hash_type in hash_types:

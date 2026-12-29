@@ -23,6 +23,7 @@
 import ast
 import asyncio
 import collections
+import inspect
 import os
 import random
 from dataclasses import dataclass
@@ -307,6 +308,11 @@ class Pipeline:
                 case SamplingMethod.LOGPROBS:
                     model_outputs = await self.model.loglikelihood(docs)
                     outputs[sampling_method] = model_outputs
+                case SamplingMethod.PERPLEXITY:
+                    model_outputs = self.model.loglikelihood_rolling(docs)
+                    if inspect.isawaitable(model_outputs):
+                        model_outputs = await model_outputs
+                    outputs[sampling_method] = model_outputs
 
         return outputs
 
@@ -334,13 +340,14 @@ class Pipeline:
         # to be able to batch them
         logger.info("--- RUNNING MODEL ---")
 
-        if self.model.is_async:
-            outputs = asyncio.run(self._run_model_async())
-        else:
-            outputs = self._run_model_sync()
-
-        # Cleaning up the model before running metrics
-        self.model.cleanup()
+        try:
+            if self.model.is_async:
+                outputs = asyncio.run(self._run_model_async())
+            else:
+                outputs = self._run_model_sync()
+        finally:
+            # Cleaning up the model before running metrics or on failure/interruption
+            self.model.cleanup()
 
         return outputs
 
