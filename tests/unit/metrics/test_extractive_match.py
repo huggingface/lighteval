@@ -94,6 +94,23 @@ def compare_strings(
         ("Alina and the answer is\n(C) Cecile", "C", 1),
         ("Alina and the answer is\nC Cecile", "C", 1),
         ("A Peter\nCelina bum", "A", 1),
+        # Test that a letter inside a word is not an answer
+        ("B", "Both could be right", 0),
+        ("B", "Bzq", 0),
+        ("A", "Although it is close, I can't say", 0),
+        ("C", "Cannot be determined", 0),
+        ("D", "Don't know", 0),
+        ("A", "It depends on the DNA", 0),
+        ("B", "The final answer is Both", 0),
+        ("C", "The final answer is Cannot be determined", 0),
+        # Test that a letter on its own still is
+        ("B", "Answer: B", 1),
+        ("B", r"\boxed{B}", 1),
+        ("B", r"\boxed{\text{B}}", 1),
+        ("B", "I'd go with (B)", 1),
+        ("B", "Both look right, but I'd pick option (B)", 1),
+        ("B", "The final answer is B", 1),
+        ("B", "The final answer is (B)", 1),
     ],
 )
 def test_extraction_abc(gold, pred, expected):
