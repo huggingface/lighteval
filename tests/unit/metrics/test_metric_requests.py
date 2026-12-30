@@ -20,6 +20,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -271,6 +272,43 @@ def test_pipeline_rejects_wrong_pmi_score_counts(bad_scores):
     with pytest.raises(ValueError, match="PMI"):
         single_pmi_pipeline(model, doc)._run_model()
     assert model.loglikelihood.call_count == (2 if bad_scores == "baseline" else 1)
+    model.cleanup.assert_called_once_with()
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("failure_stage", ["validation", "baseline_call"])
+@pytest.mark.parametrize("cleanup_error", [None, RuntimeError("cleanup failed"), asyncio.CancelledError()])
+def test_pipeline_cleans_up_model_on_pmi_failure(is_async, failure_stage, cleanup_error):
+    doc = Doc(
+        task_name="mc",
+        query="Q",
+        unconditioned_query=None if failure_stage == "validation" else "Answer:",
+        choices=["A", "B"],
+        gold_index=0,
+    )
+    method = AsyncMock if is_async else Mock
+    effects = [[ModelResponse(logprobs=[-1.0, -2.0])]]
+    if failure_stage == "baseline_call":
+        effects.append(RuntimeError("baseline inference failed"))
+    score = method(side_effect=effects)
+    cleanup = Mock(side_effect=cleanup_error)
+    model = SimpleNamespace(is_async=is_async, loglikelihood=score, cleanup=cleanup)
+    expected_exc = ValueError if failure_stage == "validation" else RuntimeError
+    expected_msg = "unconditioned_query" if failure_stage == "validation" else "baseline inference failed"
+    with pytest.raises(expected_exc, match=expected_msg):
+        single_pmi_pipeline(model, doc)._run_model()
+    cleanup.assert_called_once_with()
+    assert score.call_count == (2 if failure_stage == "baseline_call" else 1)
+
+
+def test_pipeline_propagates_cleanup_error_on_healthy_run():
+    doc = Doc(task_name="mc", query="Q", unconditioned_query="Answer:", choices=["A", "B"], gold_index=0)
+    score = Mock(side_effect=[[ModelResponse(logprobs=[-1.0, -2.0])], [ModelResponse(logprobs=[-0.5, -3.0])]])
+    cleanup = Mock(side_effect=RuntimeError("cleanup failed"))
+    model = SimpleNamespace(is_async=False, loglikelihood=score, cleanup=cleanup)
+    with pytest.raises(RuntimeError, match="cleanup failed"):
+        single_pmi_pipeline(model, doc)._run_model()
+    cleanup.assert_called_once_with()
 
 
 @pytest.mark.parametrize(

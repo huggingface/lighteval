@@ -406,13 +406,20 @@ class Pipeline:
         # to be able to batch them
         logger.info("--- RUNNING MODEL ---")
 
-        if self.model.is_async:
-            outputs = asyncio.run(self._run_model_async())
+        try:
+            if self.model.is_async:
+                outputs = asyncio.run(self._run_model_async())
+            else:
+                outputs = self._run_model_sync()
+        except BaseException:
+            try:
+                self.model.cleanup()
+            except (Exception, asyncio.CancelledError):
+                logger.exception("Model cleanup failed after model execution error")
+            raise
         else:
-            outputs = self._run_model_sync()
-
-        # Cleaning up the model before running metrics
-        self.model.cleanup()
+            # Cleaning up the model before running metrics
+            self.model.cleanup()
 
         return outputs
 
