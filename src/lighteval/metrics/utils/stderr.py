@@ -89,7 +89,9 @@ def bootstrap_stderr(metric: Callable, population: list, number_experiments: int
         # sample w replacement
         res.extend(_bootstrap_internal(metric=metric, number_draws=number_draws)((population, seed)))
 
-    return mean_stderr(res)
+    # The bootstrap standard error is the standard deviation of the
+    # resampled estimates, not the standard error of their mean.
+    return _stddev(res)
 
 
 def get_stderr_function(aggregation: Callable, number_experiments: int = 1000):
