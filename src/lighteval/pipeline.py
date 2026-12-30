@@ -23,9 +23,11 @@
 import ast
 import asyncio
 import collections
+import hashlib
+import json
 import os
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from enum import Enum, auto
 
@@ -41,7 +43,7 @@ from lighteval.models.model_output import (
 )
 from lighteval.tasks.lighteval_task import LightevalTask
 from lighteval.tasks.registry import Registry
-from lighteval.tasks.requests import SamplingMethod
+from lighteval.tasks.requests import Doc, SamplingMethod
 from lighteval.utils.imports import is_package_available
 from lighteval.utils.parallelism import test_all_gather
 from lighteval.utils.utils import make_results_table, remove_reasoning_tags
@@ -296,6 +298,70 @@ class Pipeline:
             )
             self.evaluation_tracker.details_logger.aggregate()
 
+    def _pmi_doc(self, doc: Doc) -> Doc:
+        if doc.unconditioned_query is None:
+            raise ValueError(f"PMI requires Doc.unconditioned_query for task {doc.task_name}")
+        # Cache by the scored content. Several documents may share a baseline.
+        content = json.dumps([doc.unconditioned_query, doc.choices])
+        request = Doc(
+            query=doc.unconditioned_query,
+            choices=list(doc.choices),
+            gold_index=0,
+            task_name=doc.task_name,
+            id=f"pmi:{hashlib.sha256(content.encode()).hexdigest()[:16]}",
+        )
+        if isinstance(self.model, TransformersModel):
+            # This scorer drops the first choice token if there is no preceding token.
+            prompt = self.model.prompt_manager.prepare_prompt(request)
+            contexts, choices = self.model.tok_encode_pair(prompt, request.choices, pairwise=True)
+            if not all(contexts):
+                raise ValueError("PMI needs a nonempty unconditioned_query or a tokenizer that inserts a prefix")
+            # Left truncation can give longer choices a different baseline prompt.
+            if any(
+                len(ctx) + len(choice) > self.model.max_length for ctx, choice in zip(contexts, choices, strict=True)
+            ):
+                raise ValueError("PMI baseline prompt and each choice must fit within max_length")
+        return request
+
+    def _pmi_requests(self, docs: list[Doc], responses: list[ModelResponse]) -> list[tuple[Doc, list[int]]]:
+        """Group missing baselines by task, prompt and ordered choices."""
+        tasks = {
+            name
+            for name, task in self.tasks_dict.items()
+            if any(getattr(metric.sample_level_fn, "requires_unconditioned_query", False) for metric in task.metrics)
+        }
+        if not tasks:
+            return []
+
+        requests = {}
+        for i, (doc, response) in enumerate(zip(docs, responses, strict=True)):
+            if doc.task_name not in tasks:
+                continue
+            n = len(doc.choices)
+            baseline = response.unconditioned_logprobs
+            # Legacy packed scores take precedence even if both fields are populated.
+            if len(response.logprobs) == 2 * n:
+                continue
+            if len(response.logprobs) != n or (baseline is not None and len(baseline) != n):
+                raise ValueError("PMI requires one log probability per choice for each query")
+            if baseline is not None:
+                continue
+            key = (doc.task_name, doc.unconditioned_query, tuple(doc.choices))
+            if key not in requests:
+                requests[key] = (self._pmi_doc(doc), [])
+            requests[key][1].append(i)
+        return list(requests.values())
+
+    @staticmethod
+    def _attach_pmi(
+        responses: list[ModelResponse], requests: list[tuple[Doc, list[int]]], baselines: list[ModelResponse]
+    ):
+        for (doc, indices), baseline in zip(requests, baselines, strict=True):
+            if len(baseline.logprobs) != len(doc.choices):
+                raise ValueError("PMI requires an unconditioned log probability for every choice")
+            for i in indices:
+                responses[i] = replace(responses[i], unconditioned_logprobs=list(baseline.logprobs))
+
     async def _run_model_async(self):
         outputs = {}
         for sampling_method, docs in self.sampling_docs.items():
@@ -306,6 +372,9 @@ class Pipeline:
                     outputs[sampling_method] = model_outputs
                 case SamplingMethod.LOGPROBS:
                     model_outputs = await self.model.loglikelihood(docs)
+                    if requests := self._pmi_requests(docs, model_outputs):
+                        baselines = await self.model.loglikelihood([doc for doc, _ in requests])
+                        self._attach_pmi(model_outputs, requests, baselines)
                     outputs[sampling_method] = model_outputs
 
         return outputs
@@ -322,6 +391,9 @@ class Pipeline:
                     outputs[sampling_method] = model_outputs
                 case SamplingMethod.LOGPROBS:
                     model_outputs = self.model.loglikelihood(docs)
+                    if requests := self._pmi_requests(docs, model_outputs):
+                        baselines = self.model.loglikelihood([doc for doc, _ in requests])
+                        self._attach_pmi(model_outputs, requests, baselines)
                     outputs[sampling_method] = model_outputs
                 case SamplingMethod.PERPLEXITY:
                     model_outputs = self.model.loglikelihood_rolling(docs)
