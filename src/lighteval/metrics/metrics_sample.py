@@ -155,8 +155,14 @@ class ExactMatches(SampleLevelComputation):
             gold = gold.strip()
             pred = pred.strip()
 
+        original_gold = gold
         if self.normalize_gold:
             gold = self.normalize_gold(gold)
+        if not gold and self.type_exact_match in ("prefix", "suffix"):
+            # A punctuation-only alias can normalize to "", which matches every
+            # prefix and suffix. Keep literal matches, ignoring prompt padding.
+            literal = original_gold.strip()
+            return int(bool(literal) and literal == pred.strip())
         if self.normalize_pred:
             pred = self.normalize_pred(pred)
 

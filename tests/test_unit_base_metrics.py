@@ -143,6 +143,16 @@ class TestBaseMetrics:
         res = em.compute_one_item("", "")
         assert res == 0
 
+    @pytest.mark.parametrize("match_type", ["prefix", "suffix"])
+    def test_empty_normalized_reference_is_not_a_wildcard(self, match_type):
+        metric = MultilingualQuasiExactMatchMetric(language=Language.ENGLISH, match_type=match_type)
+        doc = Doc(query="Test query", choices=[" Paris", " -"], gold_index=[0, 1], task_name="test")
+
+        for prediction, expected in [("London", 0), ("?", 0), ("-", 1), ("Paris", 1)]:
+            response = ModelResponse(text=[prediction])
+            result = metric.compute_sample(doc=doc, model_response=response)
+            assert result[metric.metric_name] == expected
+
     def test_prefix_quasi_exact_match(self):
         em = ExactMatches(
             normalize_gold=helm_normalizer,
