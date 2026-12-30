@@ -46,6 +46,7 @@ from lighteval.metrics.imports.data_stats_metric import DataStatsMetric
 from lighteval.metrics.imports.summac import SummaCZS
 from lighteval.metrics.normalizations import (
     LogProbNormalization,
+    LogProbPMINorm,
     LogProbTokenNorm,
     normalize_log_probs,
     remove_braces,
@@ -250,6 +251,10 @@ class LoglikelihoodAcc(SampleLevelComputation):
         """
         self.logprob_normalization = logprob_normalization
 
+    @property
+    def requires_unconditioned_query(self) -> bool:
+        return isinstance(self.logprob_normalization, LogProbPMINorm)
+
     # Solve the choices token lengths properly
     def compute(
         self,
@@ -270,8 +275,7 @@ class LoglikelihoodAcc(SampleLevelComputation):
         """
         n_choices = len(doc.choices)
         choices_logprobs = model_response.logprobs[:n_choices]
-        unconditioned_logprobs = None
-
+        unconditioned_logprobs = model_response.unconditioned_logprobs
         if len(model_response.logprobs) == n_choices * 2:
             unconditioned_logprobs = model_response.logprobs[n_choices : n_choices * 2]
 
@@ -310,6 +314,10 @@ class NormalizedMultiChoiceProbability(SampleLevelComputation):
         self.log_prob_normalization = log_prob_normalization
         self.aggregation_function = aggregation_function
 
+    @property
+    def requires_unconditioned_query(self) -> bool:
+        return isinstance(self.log_prob_normalization, LogProbPMINorm)
+
     def compute(
         self,
         doc: Doc,
@@ -328,8 +336,7 @@ class NormalizedMultiChoiceProbability(SampleLevelComputation):
         """
         n_choices = len(doc.choices)
         choices_logprobs = model_response.logprobs[:n_choices]
-        unconditioned_logprobs = None
-
+        unconditioned_logprobs = model_response.unconditioned_logprobs
         if len(model_response.logprobs) == n_choices * 2:
             unconditioned_logprobs = model_response.logprobs[n_choices : n_choices * 2]
 
