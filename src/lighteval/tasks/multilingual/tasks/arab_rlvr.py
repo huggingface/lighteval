@@ -346,8 +346,7 @@ def _check_v2_typed_json(text: str, c: dict[str, Any]) -> bool:
         and meta_obj.get(kr) is bool(c["expected_ready"])
     )
     latin_ok = not (
-        c.get("zero_latin_in_json_strings")
-        and any(re.search(r"[A-Za-z]", sv) for sv in _extract_json_strings(obj))
+        c.get("zero_latin_in_json_strings") and any(re.search(r"[A-Za-z]", sv) for sv in _extract_json_strings(obj))
     )
     return valid_top and valid_items and valid_meta and latin_ok
 
@@ -504,7 +503,9 @@ def _verify_code_tcw(raw_response: str, spec_json: str, timeout_s: float = 3.0) 
     if not text:
         return False
     blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
-    code_src = blocks[-1].strip() if blocks else (text if re.search(r"^\s*(?:def |from |import )", text, flags=re.M) else "")
+    code_src = (
+        blocks[-1].strip() if blocks else (text if re.search(r"^\s*(?:def |from |import )", text, flags=re.M) else "")
+    )
     if not code_src or not _is_safe_python_ast(code_src):
         return False
 
