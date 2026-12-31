@@ -30,6 +30,7 @@ from lighteval.metrics.dynamic_metrics import (
     NormalizedMultiChoiceProbMetric,
     ProbabilityMetric,
 )
+from lighteval.metrics.metrics import Metrics
 from lighteval.metrics.metrics_sample import ExactMatches
 from lighteval.metrics.normalizations import LogProbCharNorm, helm_normalizer
 from lighteval.models.model_output import ModelResponse
@@ -38,6 +39,28 @@ from lighteval.utils.language import Language
 
 
 class TestBaseMetrics:
+    def test_named_normalizer_metric_name(self):
+        metric = Metrics.exact_match(sample_params={"normalize_gold": helm_normalizer, "strip_strings": False})
+
+        assert (
+            metric.metric_name
+            == "em:normalize_gold=lighteval.metrics.normalizations.helm_normalizer&strip_strings=False"
+        )
+
+    def test_local_normalizers_keep_distinct_metric_names(self, monkeypatch):
+        def make_normalizer(prefix):
+            def normalize(text):
+                return text.removeprefix(prefix)
+
+            # A task module can rebind the same name while configuring several metrics.
+            monkeypatch.setitem(globals(), "normalize", normalize)
+            return normalize
+
+        first = Metrics.exact_match(sample_params={"normalize_gold": make_normalizer("a ")})
+        second = Metrics.exact_match(sample_params={"normalize_gold": make_normalizer("the ")})
+
+        assert first.metric_name != second.metric_name
+
     def test_exact_match(self):
         em = ExactMatches(strip_strings=True)
 
