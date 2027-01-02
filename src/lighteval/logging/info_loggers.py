@@ -389,11 +389,25 @@ class MetricsLogger:
         # Compute average for sub groups
         for average_task, list_of_subtasks in grouped_tasks.items():
             if len(list_of_subtasks) > 1:
-                metrics = list(self.metric_aggregated[list_of_subtasks[0]].keys())
-                self.metric_aggregated[average_task] = {
-                    metric: sum(self.metric_aggregated[k][metric] for k in list_of_subtasks) / len(list_of_subtasks)
-                    for metric in metrics
-                }
+                metric_names = []
+                seen_metrics = set()
+                for subtask in list_of_subtasks:
+                    for metric in self.metric_aggregated[subtask]:
+                        if metric not in seen_metrics:
+                            seen_metrics.add(metric)
+                            metric_names.append(metric)
+                averaged = {}
+                for metric in metric_names:
+                    values = [
+                        self.metric_aggregated[subtask][metric]
+                        for subtask in list_of_subtasks
+                        if metric in self.metric_aggregated[subtask]
+                    ]
+                    if metric.endswith("_stderr") and len(values) != len(list_of_subtasks):
+                        continue
+                    if values:
+                        averaged[metric] = sum(values) / len(values)
+                self.metric_aggregated[average_task] = averaged
 
         # Compute average for all
         for metric, value in suite_average.items():
