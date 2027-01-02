@@ -47,11 +47,16 @@ Reasoning:
 """.strip()
 
 
+def _has_numeric_target(record):
+    # Critical thinking questions intentionally omit information and have the target "None".
+    return record["perturbation_type"] != "critical thinking"
+
+
 def record_to_sample(record):
     return Sample(
         input=record["question"],
         target=record["answer"],
-        metadata={"reasoning": record["solution"]},
+        metadata={"reasoning": record["solution"], "has_numeric_target": _has_numeric_target(record)},
     )
 
 
@@ -60,7 +65,7 @@ def sample_to_fewshot(sample):
 
 
 def gsm_plus_prompt(line, task_name: str = None):
-    if line["perturbation_type"] == "critical thinking":
+    if not _has_numeric_target(line):
         return None
     return Doc(
         task_name=task_name,
@@ -74,6 +79,7 @@ gsm_plus = LightevalTaskConfig(
     name="gsm_plus",
     prompt_function=gsm_plus_prompt,
     sample_fields=record_to_sample,
+    filter=lambda sample: sample.metadata["has_numeric_target"],
     sample_to_fewshot=sample_to_fewshot,
     solver=[prompt_template(MATH_PROMPT_TEMPLATE), generate(cache=True)],
     scorer=math_scorer(),
